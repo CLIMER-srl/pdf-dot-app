@@ -1,5 +1,7 @@
 # PDF.
 
+Created by bigt92 · Maintained by CLIMER
+
 **Pre-alpha** · A free, open-source PDF reader and editor in development for desktop and mobile. PDF. aims to run entirely offline, without telemetry, accounts or ads.
 
 The Rust workspace contains three independent experiments. Use the supplied test PDF to try them. The [roadmap](ROADMAP.md) tracks the work toward a complete reader.
