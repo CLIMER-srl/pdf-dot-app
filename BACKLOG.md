@@ -109,7 +109,7 @@
 - [ ] [P1] Stampa poster e multipagina
 - [ ] [P1] Anteprima PDF in Explorer e Outlook
 - [ ] [P1] Miniature nel file manager
-- [ ] [P0] Integrazione con Files su iOS (apertura in posizione, selezione ed esportazione implementate. Compito 15 per selezione multipla, esportazione e annullamento su iPhone e iPad)
+- [x] [P0] Integrazione con File su iOS (selezione multipla, esportazione di una pagina, annullamento e integrità degli originali verificati sui simulatori di iPhone e iPad. Pannelli UIKit reali, scelte simulate tramite il delegato. [Prove XCTest](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167866759/job/158029801460))
 - [x] [P0] Apertura e condivisione da altre app (provate su Android 16 offline. Apertura Windows da riga di comando e copia selezionata in Esplora file. Sul web dipende dalle API di sistema. Verifica iOS separata)
 - [ ] [P1] Scorciatoie da tastiera personalizzabili
 - [ ] [P1] Command palette
@@ -128,10 +128,10 @@
 - [ ] [P1] Redaction irreversibile
 - [ ] [P1] Rimozione metadati
 - [x] [P0] Installer e portable Windows (generati per x64, x86 e ARM64. Integrità degli installer verificata senza eseguire l’installazione. Avvio portable e apertura di un PDF verificati su x64 e x86)
-- [ ] [P0] Windows x64, x86 e ARM64 (sei pacchetti verificati con SHA-256. Apertura PDF riuscita nelle versioni portatili x64 e x86. Resta la prova nativa ARM64)
-- [ ] [P0] macOS Intel e Apple Silicon (restano generazione del DMG universale e apertura di un PDF su entrambe le architetture)
-- [ ] [P0] Linux x64 e ARM64 (sei pacchetti verificati con SHA-256. AppImage x64 estratta e avviata su Ubuntu in WSL. Resta la prova nativa ARM64)
-- [ ] [P0] Android e iOS/iPadOS (APK provato con WebView su emulatore Android 16 x86_64 in modalità aereo. AAB non firmato validato. Restano le prove con Xcode su iPhone e iPad)
+- [x] [P0] Windows x64, x86 e ARM64 (installatori e ZIP generati. Apertura PDF nella versione portatile su Windows x64, x86 in WOW64 e ARM64 nativo. [Prove desktop](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561))
+- [x] [P0] macOS Intel e Apple Silicon (DMG universale generato e apertura PDF verificata su [Apple Silicon](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561/job/158029810432) e [Intel](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561/job/158031987222))
+- [x] [P0] Linux x64 e ARM64 (AppImage, DEB e RPM generati. Apertura PDF dalle AppImage estratte su Ubuntu x64 e ARM64 nativi. [Prove desktop](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561))
+- [x] [P0] Android e iOS/iPadOS (apertura e condivisione offline su [emulatore Android 16](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51169562688/job/158035593109). AAB non firmato validato in locale. [Dieci prove XCTest](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167866759/job/158029801460) superate su simulatori iPhone SE e iPad mini)
 - [x] [P0] Aggiornamenti opzionali (manuali. Compatibilità e SHA-256 verificati localmente, prova di sostituzione di una versione simulata su Windows portable senza perdita della bozza)
-- [ ] [P0] GitHub Actions e release automatiche (controllo dei 13 pacchetti provato in locale con file simulati. Restano le esecuzioni remote dei workflow e la verifica del rilascio)
+- [x] [P0] GitHub Actions e release automatiche ([workflow desktop](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561) superato, inclusa la verifica dei 13 pacchetti reali e dei checksum. Pubblicazione automatica configurata solo su tag di versione, non eseguita nella prova)
 - [ ] [P1] Interfaccia a riga di comando
