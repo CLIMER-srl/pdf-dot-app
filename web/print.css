@@ -1,0 +1,58 @@
+#printPreview {
+  width: min(840px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  padding: clamp(12px, 2vw, 22px);
+}
+#printPreview form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 12px 22px;
+  align-items: center;
+}
+#printPreview h2 { margin: 0; grid-column: 1 / -1; }
+#printPreview fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+#printPreview label { font-size: .94rem; margin: 0 0 14px; }
+#printPreview :is(input, select) { min-width: 0; border: 1px solid #8a9b95; border-radius: 6px; }
+#printPreview .paper { display: grid; grid-template-columns: 2fr 3fr; gap: 10px; }
+#printPreview .annotations { display: flex; align-items: center; }
+#printPreview p { margin: 0; font-size: .86rem; }
+#printPreview section {
+  padding: 14px;
+  align-self: stretch;
+  display: grid;
+  grid-template-rows: 1fr auto;
+  gap: 12px;
+  background: #70898022;
+  border-radius: 8px;
+}
+#printPreview .sheetPreview { position: relative; min-height: min(42dvh, 360px); }
+#printPreview canvas {
+  position: absolute;
+  max-width: 100%;
+  max-height: 100%;
+  inset: 0;
+  margin: auto;
+  box-shadow: 0 1px 5px #0004;
+}
+#printPreview nav { justify-content: center; text-align: center; font-size: .9rem; }
+#printPreview nav button { font-size: 1.3rem; padding: .2rem .75rem; }
+#printPreview button:disabled { opacity: .5; cursor: default; }
+#printPreview [role=status] { font-size: .9rem; min-height: 1.3em; }
+@media (max-width: 680px) {
+  #printPreview form { grid-template-columns: minmax(0, 1fr); }
+  #printPreview .sheetPreview { min-height: 27dvh; }
+  #printPreview label { margin-bottom: 8px; }
+}
+#printedSheets { display: none; }
+@media print {
+  html:has(#printedSheets), body:has(#printedSheets) {
+    display: block;
+    background: white !important;
+    height: auto;
+  }
+  body:has(#printedSheets) > :not(#printedSheets), #printPreview::backdrop { display: none !important; }
+  #printedSheets { display: block; }
+  #printedSheets img { display: block; width: 100%; height: 100vh; break-inside: avoid; }
+  #printedSheets img + img { break-before: page; }
+}

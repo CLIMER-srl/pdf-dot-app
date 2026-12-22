@@ -1,16 +1,29 @@
 #organizer:has(#pageList){max-width:min(640px,96vw)}
+#extractControls{display:flex;align-items:center;justify-content:space-between;gap:.75rem;margin:.5rem 0}
+#extractCount{font-size:.875rem}
+#extractPages{white-space:nowrap}
+#extractPages:disabled{opacity:.55;cursor:default}
+#pageList input[type=checkbox]{position:absolute;top:6px;left:6px;width:20px;height:20px;z-index:1;cursor:pointer;accent-color:#145e53}
+#pageList li:has(:checked){box-shadow:inset 0 0 0 2px #167660}
+[data-theme=dark] #pageList li:has(:checked){box-shadow:inset 0 0 0 2px #7fd0b3}
 #pageList{list-style:none;margin:0;padding:8px;display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:10px;max-height:min(46vh,420px);overflow:auto;background:#eef2ef;border:1px solid #ccd7d3;border-radius:8px}
 #pageList li{position:relative;display:grid;justify-items:center;gap:4px;padding:6px;background:white;border:1px solid #ccd7d3;border-radius:7px;cursor:grab;user-select:none}
 #pageList li.dragging{opacity:.4}
 #pageList li.before{box-shadow:-4px 0 0 #dc8c26}
 #pageList li.after{box-shadow:4px 0 0 #dc8c26}
-#pageList img{width:96px;height:128px;object-fit:contain;background:#f7f9f8;border:1px solid #e1e8e5;pointer-events:none}
+#pageList img{width:96px;height:128px;object-fit:contain;background:#f7f9f8;border:1px solid #e1e8e5;pointer-events:none;transform:rotate(var(--turn,0deg))}
+/* Ruotata di un quarto di giro: la miniatura resta dentro la scheda. */
+#pageList li:is([data-turn="90"],[data-turn="270"]) img{transform:rotate(var(--turn)) scale(.75)}
+#pageList .turns{display:flex;align-items:center;gap:2px}
+#pageList .turns button{padding:.1rem .4rem;font-size:.85rem;line-height:1.4}
+#pageList .turn{min-width:2.6em;text-align:center;font-size:.8rem;font-variant-numeric:tabular-nums;color:#a35a00}
 #pageList li>span:first-of-type{font-weight:bold;font-variant-numeric:tabular-nums}
-#pageList .tools{display:flex;gap:2px}
-#pageList .tools button{padding:.1rem .4rem;font-size:.85rem;line-height:1.4}
+#pageList .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:3px}
+#pageList .tools button{padding:.2rem .05rem;font-size:.8rem;line-height:1.4}
 #pageList .tools button:disabled{opacity:.35;cursor:default}
 #range[aria-invalid=true]{outline:2px solid #b3261e}
 .visually-hidden{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0;padding:0}
 [data-theme=dark] #pageList{background:#17241f;border-color:#50665b}
 [data-theme=dark] #pageList li{background:#24352f;border-color:#50665b}
 [data-theme=dark] #pageList img{border-color:#50665b}
+[data-theme=dark] #pageList .turn{color:#f0b35c}

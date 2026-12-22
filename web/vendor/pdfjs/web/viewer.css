@@ -7088,6 +7088,8 @@ body {
 }
 
 #viewerContainer {
+  touch-action:pan-x pan-y;
+  overscroll-behavior:contain;
   overflow: auto;
   position: absolute;
   inset: var(--toolbar-height) 0 0;

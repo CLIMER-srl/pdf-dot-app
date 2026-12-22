@@ -13,3 +13,7 @@
   color: inherit;
   background-color: var(--toolbar-bg-color);
 }
+#secondaryToolbarButtonContainer > #scaleSelectContainer {
+  display: flex;
+  margin: .25rem .75rem .5rem;
+}

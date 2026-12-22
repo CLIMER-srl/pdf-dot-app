@@ -29,8 +29,22 @@ async function verify(page) {
   await frame.locator('#viewFindButton').click();
   const field = frame.locator('#findInput');
   const panel = frame.locator('.searchPreviews');
-  await field.fill('caffe');
+  // Follow the visible text layer as the query changes without pressing Enter.
+  const firstPageHits = frame.locator('.page[data-page-number="1"] .textLayer .highlight');
+  const highlightAll = frame.locator('#findHighlightAll');
+  assert.equal(await highlightAll.isChecked(),true);
+  await field.pressSequentially('caf');
   await panel.getByText('1–10 di 15 risultati',{exact:true}).waitFor();
+  await firstPageHits.nth(4).waitFor();
+  assert.equal(await firstPageHits.first().textContent(),'Caf');
+  await field.pressSequentially('fe');
+  await panel.getByText('1–10 di 15 risultati',{exact:true}).waitFor();
+  await firstPageHits.filter({hasText:'Caffè'}).nth(4).waitFor();
+  await frame.locator('label[for="findHighlightAll"]').click();
+  await firstPageHits.nth(1).waitFor({state:'detached'});
+  assert.equal(await firstPageHits.count(),1);
+  await frame.locator('label[for="findHighlightAll"]').click();
+  await firstPageHits.nth(4).waitFor();
   await panel.getByRole('button',{name:'Successivi',exact:true}).click();
   await panel.getByText('11–15 di 15 risultati',{exact:true}).waitFor();
   const hit = panel.locator('li button').nth(3);
@@ -44,6 +58,7 @@ async function verify(page) {
     return [PDFViewerApplication.page,pageIdx,matchIdx];
   });
   assert.deepEqual(await current(),[3,2,3]);
+  await frame.locator('.page[data-page-number="3"] .textLayer .highlight').nth(4).waitFor();
   await frame.locator('#findNextButton').click();
   assert.deepEqual(await current(),[3,2,4]);
   await field.fill('inesistente');
@@ -52,6 +67,11 @@ async function verify(page) {
   await field.fill('voce 2.3');
   await panel.getByText('1 risultato',{exact:true}).waitFor();
   assert.equal(await panel.locator('mark').textContent(),'Voce 2.3');
+  await field.fill('');
+  await frame.locator('.textLayer .highlight').first().waitFor({state:'detached'});
+  assert.equal(await panel.isVisible(),false);
+  await field.fill('voce 2.3');
+  await panel.getByText('1 risultato',{exact:true}).waitFor();
   await field.press('Escape');
   assert.equal(await panel.isVisible(),false);
   await frame.locator('#viewFindButton').click();

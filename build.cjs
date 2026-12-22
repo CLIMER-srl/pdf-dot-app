@@ -36,7 +36,7 @@ if (process.argv.includes('--windows')) {
   fs.renameSync(path.join(out,'electron.exe'),path.join(out,'PDF Reader.exe'));
   const pkg = path.join(out,'resources','app');
   fs.mkdirSync(pkg,{recursive:true});
-  for (const file of ['package.json','desktop.cjs','static.cjs']) fs.copyFileSync(file,path.join(pkg,file));
+  for (const file of ['package.json','desktop.cjs','static.cjs','preload.cjs','updates.cjs']) fs.copyFileSync(file,path.join(pkg,file));
   fs.cpSync(dist,path.join(pkg,'dist'),{recursive:true});
   console.log(path.resolve(out,'PDF Reader.exe'));
 }

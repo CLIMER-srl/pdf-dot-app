@@ -50,7 +50,7 @@ async function exported(page) {
 }
 const items = page => page.locator('#pageList li');
 const manage = async page => { await page.locator('#manage').click(); await page.locator('#pageList li').first().waitFor(); };
-const order = async page => (await items(page).locator('span:first-of-type').allTextContents()).join(',');
+const order = async page => (await items(page).locator(':scope > span:first-of-type').allTextContents()).join(',');
 
 for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
   test('Riordino pagine: ' + engine, {timeout:120000}, async t => {

@@ -1,0 +1,83 @@
+name: PDF Reader mobile
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Compile and verify the app and instrumentation APKs
+        run: |
+          sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'system-images;android-36;default;x86_64'
+          python3 packaging/android/reader/build.py --platform android-36 --with-test
+      - name: Open and share offline using the Android 16 WebView
+        timeout-minutes: 10
+        run: |
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          echo no | avdmanager create avd -n PDFReader36 -k 'system-images;android-36;default;x86_64'
+          export ANDROID_SERIAL=emulator-5588
+          "$ANDROID_HOME/emulator/emulator" -avd PDFReader36 -port 5588 -no-window -no-snapshot \
+            -no-boot-anim -no-audio -gpu swiftshader -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 240 adb wait-for-device
+          for n in {1..120}; do
+            if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
+            sleep 2
+          done
+          adb shell getprop sys.boot_completed | grep -q 1
+          adb shell cmd connectivity airplane-mode enable
+          adb shell svc wifi disable
+          adb install release/android/PDF-Reader-debug.apk
+          adb install release/android/PDF-Reader-tests.apk
+          adb shell am instrument -w org.pdfreader.tests/.ReaderTest | tee "$RUNNER_TEMP/instrumentation.log"
+          grep -q READER_ANDROID_OK "$RUNNER_TEMP/instrumentation.log"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-test
+          path: release/android/PDF-Reader-debug.apk
+          if-no-files-found: error
+          retention-days: 7
+
+  ios:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - run: brew install xcodegen
+      - name: Test the reader on iPhone and iPad
+        working-directory: packaging/apple/ios/reader
+        run: |
+          xcodegen generate
+          python3 "$GITHUB_WORKSPACE/scripts/test-ios.py"
+      - name: Keep both XCTest reports including failures
+        if: always() && !cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: ios-test-results
+          path: |
+            ${{ runner.temp }}/iPhone.xcresult
+            ${{ runner.temp }}/iPad.xcresult
+          if-no-files-found: warn
+          retention-days: 7

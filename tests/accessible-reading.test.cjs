@@ -1,0 +1,52 @@
+const suite = require('./isolated-reader.cjs');
+const assert = require('node:assert/strict');
+const { PDFDocument } = require('pdf-lib');
+
+suite('Lettura da tastiera e albero di accessibilità', async (page,{engine}) => {
+  const doc = await PDFDocument.create();
+  const first = doc.addPage([600,800]);
+  first.drawText('Prova di lettura',{x:40,y:700});
+  first.drawText('Seconda riga',{x:40,y:640});
+  doc.addPage([600,800]);
+  const buffer = Buffer.from(await doc.save());
+  await page.locator('#files').setInputFiles({name:'lettura.pdf',mimeType:'application/pdf',buffer});
+  const viewer = page.frameLocator('iframe');
+  await viewer.locator('.page[data-loaded=true] canvas').first().waitFor();
+  await page.getByRole('tab',{name:'lettura.pdf',selected:true}).waitFor();
+  await page.getByRole('tabpanel',{name:'lettura.pdf'}).waitFor();
+  const skip = page.getByRole('button',{name:'Vai al documento'});
+  await skip.focus();
+  await page.keyboard.press('Enter');
+  await viewer.locator('#viewerContainer:focus').waitFor();
+  await page.keyboard.press('F6');
+  await page.locator('#toolsButton:focus').waitFor();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Tab');
+  await page.locator('#readText:focus').waitFor();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog',{name:'Lettura testo'});
+  await dialog.waitFor();
+  await dialog.locator('article:not([aria-busy])').waitFor();
+  assert.equal(await dialog.locator('article').getAttribute('aria-label'),'Pagina 1 di 2',await dialog.ariaSnapshot());
+  const article = dialog.getByRole('article',{name:'Pagina 1 di 2'});
+  await article.waitFor();
+  await page.locator('#textReader article:focus').waitFor();
+  assert.match(await article.innerText(),/Prova di lettura\s+Seconda riga/);
+  const tree = await dialog.ariaSnapshot();
+  assert.match(tree,/article "Pagina 1 di 2"/);
+  assert.match(tree,/Prova di lettura/);
+  if (!['firefox','webkit'].includes(engine)) {
+    const session = await page.context().newCDPSession(page);
+    const {nodes} = await session.send('Accessibility.getFullAXTree');
+    const names = nodes.filter(node=>!node.ignored).map(node=>node.name?.value || '');
+    assert.ok(names.includes('Lettura testo'));
+    assert.ok(names.some(name=>name.includes('Prova di lettura')));
+    await session.detach();
+  }
+  await page.keyboard.press('ArrowRight');
+  await dialog.getByText(/Potrebbe essere una scansione/).waitFor();
+  assert.ok(await dialog.getByRole('button',{name:'Successiva'}).isDisabled());
+  await page.keyboard.press('Escape');
+  await page.locator('#toolsButton:focus').waitFor();
+  assert.equal(await viewer.locator('#pageNumber').inputValue(),'2');
+});

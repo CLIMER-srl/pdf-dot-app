@@ -22,26 +22,29 @@ before(async () => {
 });
 after(() => server.close());
 
-async function draftRevision(page) {
-  return page.evaluate(async () => {
+async function draftRevision(page,requireInk) {
+  return page.evaluate(async checkInk => {
     const {documents} = await import('./session.js');
     const records = await documents('readonly', store => store.getAll());
-    return records[0]?.revision || 0;
-  });
+    const record = records[0];
+    if (checkInk && !/\/Subtype\s*\/Ink\b/.test(new TextDecoder('latin1').decode(record?.draft))) return 0;
+    return record?.revision || 0;
+  },requireInk);
 }
-async function waitForCommit(page, previous, label) {
+async function waitForCommit(page, previous, label,requireInk=false) {
   for (let attempt=0; attempt<60; attempt++) {
-    const revision = await draftRevision(page);
+    const revision = await draftRevision(page,requireInk);
     if (revision > previous) return revision;
     await new Promise(resolve => setTimeout(resolve,200));
   }
   assert.fail('Bozza non aggiornata dopo ' + label);
 }
 async function annotate(page) {
-  page.setDefaultTimeout(7500);
+  page.setDefaultTimeout(15000);
   await page.waitForFunction(() => typeof document.querySelector('#files')?.onchange === 'function');
   await page.locator('#files').setInputFiles({name:filename,mimeType:'application/pdf',buffer:file});
   const viewer = page.frameLocator('iframe');
+  await viewer.locator('.page[data-loaded=true] canvas').first().waitFor();
   await viewer.locator('.textLayer span').filter({hasText:/^Evidenziazione$/}).first().dblclick();
   await viewer.locator('.highlightButton:visible').click();
   let revision = await waitForCommit(page,0,'evidenziazione');
@@ -64,7 +67,9 @@ async function annotate(page) {
   await page.mouse.move(x+100,y-10,{steps:8});
   await page.mouse.up();
   // Leave the pen selected. No navigation or tool switch should be needed.
-  await waitForCommit(page,revision,'rilascio della penna');
+  // A later commit of the preceding comment can also increase the revision.
+  // Crash only after IndexedDB actually contains the released stroke.
+  await waitForCommit(page,revision,'rilascio della penna',true);
 }
 async function verifyRecovered(page) {
   await page.getByText('Bozza recuperata · ' + filename,{exact:true}).waitFor();

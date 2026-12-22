@@ -1,0 +1,7 @@
+/* Testo libero: a capo automatico entro la pagina (vedi free-text.js).
+   PDF.js 6.5 usa «nowrap»: il testo uscirebbe dalla pagina. La larghezza massima
+   è impostata dal modulo, dal punto d'inizio al bordo della pagina. */
+.annotationEditorLayer .freeTextEditor .internal {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

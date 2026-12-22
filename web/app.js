@@ -1,16 +1,40 @@
-import { documents } from './session.js';
+import { documents, documentNames } from './session.js';
 import { watchDraft } from './recovery.js';
+import { enableReading } from './accessible-reading.js';
 import { attachNavigation } from './navigation.js';
 import { attachSearchResults } from './search-results.js';
 import { attachPageLayout } from './page-layout.js';
+import { attachSidebarNavigation } from './sidebar-navigation.js';
+import { attachImageCopy } from './copy-images.js';
+import { documentDigest, readingPosition } from './reading-position.js';
 import './theme.js';
+import './print.js';
+import { attachMobile } from './mobile.js';
+import { placeNote } from './notes.js';
+import { t } from './language.js';
+import { attachDocumentActions } from './document-actions.js';
+import { signatureStorage } from './private-data.js';
+import { attachProfiles } from './profiles.js';
 const el = id => document.getElementById(id);
 const tabs = new Map();
 let active;
+let sessionRestored = false;
 const tell = message => el('message').textContent = message;
 const fileInput = el('files');
 el('choose').onclick = el('open').onclick = () => fileInput.click();
 fileInput.onchange = () => { addFiles([...fileInput.files]); fileInput.value = ''; };
+const mobile = attachMobile(addFiles, tell);
+const activeTab = () => tabs.get(active);
+enableReading(activeTab,tell);
+attachDocumentActions(activeTab, tell, addFiles, mobile);
+attachProfiles(activeTab, tell);
+el('readerTools').addEventListener('click', event => {
+  if (event.target.closest('button')) el('readerTools').hidePopover();
+}, true);
+el('placeNote').onclick = () => {
+  const tab = activeTab();
+  if (tab?.app?.pdfDocument) placeNote(tab, tell, t);
+};
 
 function acceptDrop(event) {
   if (!event.dataTransfer.types.includes('Files')) return;
@@ -23,7 +47,7 @@ for (const type of ['dragover','drop']) window.addEventListener(type, acceptDrop
 function addFiles(files) {
   let selected;
   for (const file of files) {
-    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { tell('Seleziona un file PDF.'); continue; }
+    if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { tell(t('Seleziona un file PDF.', 'Select a PDF file.')); continue; }
     const id = crypto.randomUUID();
     const tab = { id, name: file.name, data: file.arrayBuffer() };
     tabs.set(id, tab);
@@ -31,69 +55,131 @@ function addFiles(files) {
     tab.saving = tab.data.then(bytes => documents('readwrite', store => store.put({ id, name:tab.name, bytes }))).then(() => {
       if (!tab.frame) tab.data = null;
     }).catch(() => {
-      if (tabs.has(id)) tell('Salvataggio locale non riuscito per ' + file.name + '. La scheda è disponibile fino alla chiusura.');
+      if (tabs.has(id)) tell(t('Salvataggio locale non riuscito per ', 'Local save failed for ') + file.name + t('. La scheda è disponibile fino alla chiusura.', '. The tab is available until closed.'));
     });
   }
   if (selected) activate(selected);
 }
 function redraw() {
+  for (const button of document.querySelectorAll('[data-needs-pdf]')) button.hidden = !active;
   el('welcome').hidden = !!tabs.size;
   el('manage').hidden = !active;
   el('tabs').replaceChildren();
   for (const tab of tabs.values()) {
     const group = document.createElement('div');
     const name = document.createElement('button');
-    name.textContent = tab.name || 'Documento PDF';
+    name.textContent = tab.name || t('Documento PDF', 'PDF document');
+    name.title = name.textContent;
+    name.id = 'tab-' + tab.id;
+    name.setAttribute('role','tab');
+    name.setAttribute('aria-controls','frames');
+    name.setAttribute('aria-selected', String(tab.id === active));
+    name.tabIndex = tab.id === active ? 0 : -1;
     name.setAttribute('aria-current', String(tab.id === active));
-    name.onclick = () => activate(tab.id);
+    name.onclick = () => activate(tab.id, true);
     const close = document.createElement('button');
     close.textContent = '×';
-    close.setAttribute('aria-label', 'Chiudi ' + name.textContent);
-    close.onclick = async () => {
-      if (!tab.frame && !tab.saving) {
-        try { tab.hasDraft = !!(await documents('readonly', store => store.get(tab.id)))?.draft; }
-        catch { tell('Impossibile controllare la bozza locale. Riprova a chiudere la scheda.'); return; }
+    close.tabIndex = tab.id === active ? 0 : -1;
+    close.setAttribute('aria-label', t('Chiudi ', 'Close ') + name.textContent);
+    name.onkeydown = event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const ids = [...tabs.keys()];
+      const index = ids.indexOf(tab.id);
+      switch (event.key) {
+        case 'ArrowRight': activate(ids[(index + 1) % ids.length], true); break;
+        case 'ArrowLeft': activate(ids[(index + ids.length - 1) % ids.length], true); break;
+        case 'Home': activate(ids[0], true); break;
+        case 'End': activate(ids.at(-1), true); break;
+        case 'Delete': close.click(); break;
+        default: return;
       }
-      if ((tab.hasDraft || tab.app?.pdfDocument?.annotationStorage.size) && !confirm('Chiudendo la scheda elimini anche la bozza locale. Hai scaricato le modifiche che vuoi conservare?')) return;
+      event.preventDefault();
+    };
+    close.onclick = async () => {
+      if (tab.closing) return;
+      if (!tab.stopDraft && !tab.saving) {
+        try { tab.hasDraft = !!(await documents('readonly', store => store.get(tab.id)))?.draft; }
+        catch { tell(t('Impossibile controllare la bozza locale. Riprova a chiudere la scheda.', 'Cannot check the local draft. Try closing the tab again.')); return; }
+      }
+      if ((tab.hasDraft || tab.app?.pdfDocument?.annotationStorage.size) && !confirm(t('Chiudendo la scheda elimini anche la bozza locale. Hai scaricato le modifiche che vuoi conservare?', 'Closing this tab also deletes the local draft. Have you downloaded any changes you want to keep?'))) return;
+      tab.closing = true;
       try {
         await tab.saving;
         await documents('readwrite', store => store.delete(tab.id));
       }
-      catch { tell('Impossibile aggiornare la sessione salvata.'); if (tab.hasDraft) return; }
+      catch {
+        tell(t('Impossibile aggiornare la sessione salvata.', 'Could not update the saved session.'));
+        tab.closing = false;
+        if (tab.hasDraft) return;
+      }
       tab.stopDraft?.();
+      try { localStorage.removeItem('reader-order-' + tab.id); } catch {}
+      tab.life?.abort();
+      tab.cancelNote?.();
       tab.stopNavigation?.();
       tab.stopSearch?.();
       tab.stopLayout?.();
+      tab.stopSidebar?.();
+      tab.stopImageCopy?.();
       tab.frame?.remove();
+      const ids = [...tabs.keys()];
+      const index = ids.indexOf(tab.id);
       tabs.delete(tab.id);
-      activate(active === tab.id ? tabs.keys().next().value : active);
+      activate(active === tab.id ? ids[index+1] ?? ids[index-1] : active, true);
     };
     group.append(name, close); el('tabs').append(group);
     if (tab.frame) tab.frame.hidden = tab.id !== active;
   }
 }
-function activate(id) {
+el('readerLanguage').addEventListener('change', redraw);
+function activate(id, focusTab = false) {
+  if (active !== id) activeTab()?.cancelNote?.();
   active = id;
   const tab = tabs.get(id);
   if (tab && !tab.frame) {
+    tab.life = new AbortController();
     tab.frame = document.createElement('iframe');
     tab.frame.title = tab.name;
     tab.frame.allowFullscreen = true;
     tab.frame.src = 'vendor/pdfjs/web/viewer.html?file=';
     el('frames').append(tab.frame);
   }
-  try { localStorage.setItem('pdf-reader-active', id || ''); } catch {}
+  if (sessionRestored) {
+    try {
+      localStorage.setItem('pdf-reader-tabs', JSON.stringify([...tabs.values()].map(t => [t.id,t.name])));
+      localStorage.setItem('pdf-reader-active', id || '');
+    } catch {}
+  }
   redraw();
+  if (tab) {
+    el('frames').setAttribute('role', 'tabpanel');
+    el('frames').setAttribute('aria-labelledby', 'tab-' + id);
+    const selected = el('tab-' + id);
+    selected.scrollIntoView({block:'nearest',inline:'nearest'});
+    if (focusTab) selected.focus();
+  } else {
+    el('frames').removeAttribute('role');
+    el('frames').removeAttribute('aria-labelledby');
+    if (focusTab) el('choose').focus();
+  }
 }
 document.addEventListener('webviewerloaded', async event => {
   const view = event.detail.source;
   const tab = [...tabs.values()].find(t => t.frame?.contentWindow === view);
   if (!tab) return;
   view.PDFViewerApplicationOptions.setAll({
+    localeProperties: { lang: t('it', 'en-US') },
     disablePreferences: true, enableScripting: false, enableSignatureEditor: true,
     enableComment: true, enableHighlightFloatingButton: true, defaultUrl: ''
   });
   tab.app = view.PDFViewerApplication;
+  tab.app._initializeAutoPrint = () => {};
+  tab.app.externalServices.createSignatureStorage = (bus, signal) =>
+    signatureStorage(bus, signal, () => tell(t('Firma non salvata. Verifica lo sblocco e lo spazio disponibile.', 'Signature not saved. Check your vault and storage space.')));
+  const hint = view.document.createElement('p');
+  hint.id = 'readerSignatureLocked';
+  hint.textContent = t('Per riutilizzare la firma, sblocca prima Strumenti → Profili e firme.', 'To reuse a signature, first unlock Tools → Profiles and signatures.');
+  view.document.getElementById('addSignatureSaveContainer').after(hint);
   for (const type of ['drop','dragover']) view.addEventListener(type, acceptDrop, true);
   view.document.getElementById('secondaryOpenFile')?.addEventListener('click', event => {
     event.stopImmediatePropagation(); fileInput.click();
@@ -105,40 +191,52 @@ document.addEventListener('webviewerloaded', async event => {
     // The viewer's worker takes ownership of its buffer. Keep the original
     // intact for the session write, which can still be waiting for storage.
     const bytes = data ? (await data).slice(0) : saved.draft || saved.bytes || await saved.file.arrayBuffer();
+    const digest = documentDigest(saved?.bytes || (saved?.draft && saved.file) || bytes).catch(() => null);
+    tab.app.externalServices.createViewHistory = fingerprint => readingPosition(fingerprint, view, digest);
     tab.data = null;
+    if (!tabs.has(tab.id)) return;
+    tab.stopSidebar = attachSidebarNavigation(view, tab.app);
     await tab.app.open({ data: new Uint8Array(bytes), filename: tab.name });
     if (!tabs.has(tab.id) || !tab.app.pdfDocument) return;
     tab.hasDraft = !!saved?.draft;
-    if (tab.hasDraft) tell('Bozza recuperata · ' + tab.name);
+    if (tab.hasDraft) tell(t('Bozza recuperata · ', 'Draft recovered · ') + tab.name);
     tab.stopDraft = watchDraft(tab, view, saved?.revision || 0, tell);
     tab.stopNavigation = attachNavigation(view, tab.app);
     tab.stopSearch = attachSearchResults(view, tab.app);
     tab.stopLayout = attachPageLayout(view, tab.app);
-  } catch { if (tabs.has(tab.id)) tell('Impossibile aprire ' + tab.name + '. Verifica il file e la password.'); }
+    tab.stopImageCopy = attachImageCopy(view, tab.app);
+  } catch { if (tabs.has(tab.id)) tell(t('Impossibile aprire ', 'Could not open ') + tab.name + t('. Verifica il file e la password.', '. Check the file and password.')); }
 });
 el('manage').onclick = async () => {
   const tab = tabs.get(active);
-  if (!tab?.app?.pdfDocument) { tell('Attendi il caricamento del documento.'); return; }
+  if (!tab?.app?.pdfDocument) { tell(t('Attendi il caricamento del documento.', 'Wait for the document to load.')); return; }
   const { organize } = await import('./organizer.js');
   organize(tab);
 };
 try {
-  const keys = await documents('readonly', store => store.getAllKeys());
-  const names = JSON.parse(localStorage.getItem('pdf-reader-tabs') || '[]');
-  const existing = new Set(keys);
-  for (const [id, name] of names) if (existing.delete(id) && !tabs.has(id)) tabs.set(id, {id,name});
-  for (const id of existing) {
-    if (tabs.has(id)) continue;
-    const record = await documents('readonly', store => store.get(id));
-    if (record) tabs.set(id, {id,name:record.name || record.file.name});
+  const existing = await documentNames();
+  let last, order;
+  try { last = localStorage.getItem('pdf-reader-active'); } catch {}
+  try { order = JSON.parse(localStorage.getItem('pdf-reader-tabs')); } catch {}
+  const openedDuringRestore = [...tabs.values()];
+  tabs.clear();
+  if (Array.isArray(order)) {
+    for (const entry of order) {
+      if (!Array.isArray(entry)) continue;
+      const [id, name] = entry;
+      if (!existing.has(id)) continue;
+      tabs.set(id, {id, name:existing.get(id) || (typeof name === 'string' && name) || t('Documento PDF', 'PDF document')});
+      existing.delete(id);
+    }
   }
-  const last = localStorage.getItem('pdf-reader-active');
-  if (active) redraw();
-  else activate(tabs.has(last) ? last : tabs.keys().next().value);
-} catch { tell('La sessione locale non è disponibile. Puoi comunque aprire un PDF.'); }
-new MutationObserver(() => {
-  try { localStorage.setItem('pdf-reader-tabs', JSON.stringify([...tabs.values()].map(t => [t.id,t.name]))); } catch {}
-}).observe(el('tabs'), {childList:true});
-if (location.protocol !== 'reader:' && 'serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(() => tell('Preparazione offline non riuscita.'));
+  for (const [id, name] of existing) tabs.set(id, {id,name:name || t('Documento PDF', 'PDF document')});
+  for (const tab of openedDuringRestore) tabs.set(tab.id, tab);
+  sessionRestored = true;
+  activate(active ?? (tabs.has(last) ? last : tabs.keys().next().value));
+} catch { tell(t('La sessione locale non è disponibile. Puoi comunque aprire un PDF.', 'Local session unavailable. You can still open a PDF.')); }
+// A cached offline navigation already has a worker. Registering it again
+// can trigger a network check for sw.js that WebKit reports as a page error.
+if (!mobile && location.protocol !== 'reader:' && 'serviceWorker' in navigator &&
+    (navigator.onLine || !navigator.serviceWorker.controller)) {
+  navigator.serviceWorker.register('./sw.js').catch(() => tell(t('Preparazione offline non riuscita.', 'Offline setup failed.')));
 }

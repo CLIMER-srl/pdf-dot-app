@@ -50,7 +50,7 @@ async function verify(page) {
   await a.waitForFunction(() => document.querySelector('[aria-label="Avanti nella cronologia"]').disabled);
   const b = await open(page,'altro.pdf');
   assert.equal(await b.getByRole('button',{name:'Indietro nella cronologia'}).isDisabled(),true);
-  await page.getByRole('button',{name:'riferimenti.pdf',exact:true}).click();
+  await page.getByRole('tab',{name:'riferimenti.pdf',exact:true}).click();
   await back.click();
   await atPage(1);
   assert.equal(await forward.isEnabled(),true);

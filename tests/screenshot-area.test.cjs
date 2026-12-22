@@ -83,7 +83,7 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
     };
     await open('altro.pdf',other);
     let frame = await open('forme.pdf',shapes);
-    const tab = name => page.getByRole('button',{name,exact:true});
+    const tab = name => page.getByRole('tab',{name,exact:true});
     const layer = page.locator('#shotLayer');
 
     const position = () => frame.evaluate(() => ({

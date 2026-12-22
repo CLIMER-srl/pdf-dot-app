@@ -54,7 +54,7 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
       await page.goto(url);
       const first = await open(page, 'prima.pdf');
       const second = await open(page, 'seconda.pdf');
-      const tab = name => page.getByRole('button', {name, exact:true});
+      const tab = name => page.getByRole('tab', {name, exact:true});
       for (let round = 0; round < 4; round++) {
         // Nessuna attesa: la scheda viene nascosta mentre PDF.js sta ancora disegnando.
         await tab('prima.pdf').click();

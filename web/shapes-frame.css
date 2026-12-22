@@ -1,0 +1,115 @@
+/* Forme geometriche (caricato nell'iframe da shapes.js: la CSP ammette solo fogli della stessa
+   origine; le icone sono maschere data:, ammesse da img-src). */
+#editorShapesButton::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.5' y='6.5' width='7' height='7'/%3E%3Ccircle cx='10.5' cy='5.5' r='4'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='1.5' y='6.5' width='7' height='7'/%3E%3Ccircle cx='10.5' cy='5.5' r='4'/%3E%3C/svg%3E");
+}
+#editorShapesButton[data-kind='arrow']::before, .shapeChoice[data-kind='arrow']::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13 13 3M7.5 3H13v5.5'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 13 13 3M7.5 3H13v5.5'/%3E%3C/svg%3E");
+}
+#editorShapesButton[data-kind='ellipse']::before, .shapeChoice[data-kind='ellipse']::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='8' cy='8' rx='6.3' ry='5'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cellipse cx='8' cy='8' rx='6.3' ry='5'/%3E%3C/svg%3E");
+}
+#editorShapesButton[data-kind='rectangle']::before, .shapeChoice[data-kind='rectangle']::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3.5' width='12' height='9'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='2' y='3.5' width='12' height='9'/%3E%3C/svg%3E");
+}
+#editorShapesButton[data-kind='polygon']::before, .shapeChoice[data-kind='polygon']::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2 14 6.5 11.5 14h-7L2 6.5z'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2 14 6.5 11.5 14h-7L2 6.5z'/%3E%3C/svg%3E");
+}
+#editorShapesMenu .editorParamsToolbarContainer {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+}
+.shapeChoice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 140px;
+  padding: 6px 10px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: var(--main-color);
+  font: inherit;
+  font-size: 13px;
+  text-align: start;
+  cursor: pointer;
+}
+.shapeChoice::before {
+  content: "";
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background-color: currentColor;
+  -webkit-mask-size: 16px;
+          mask-size: 16px;
+  -webkit-mask-repeat: no-repeat;
+          mask-repeat: no-repeat;
+}
+.shapeChoice:hover, .shapeChoice:focus-visible {
+  background-color: var(--button-hover-color);
+}
+.shapeChoice[aria-checked='true'] {
+  background-color: var(--toggled-btn-bg-color);
+}
+/* Strumento attivo: i gesti sulla pagina disegnano la forma invece di selezionare il testo. */
+#viewerContainer.shapeDrawing .page {
+  cursor: crosshair;
+  -webkit-user-select: none;
+          user-select: none;
+  touch-action: none;
+}
+#viewerContainer.shapeDrawing .page :is(.textLayer, .annotationLayer, .annotationEditorLayer) {
+  pointer-events: none;
+}
+.shapePreview {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+.shapePreview path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.shapePreview .closing {
+  stroke: rgb(0 0 0 / 0.45);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.shapePreview.closable circle {
+  fill: rgb(46 160 67 / 0.9);
+}
+.shapePreview circle {
+  fill: rgb(255 255 255 / 0.8);
+  stroke: rgb(0 0 0 / 0.7);
+  stroke-width: 1.5;
+}
+#shapeHint {
+  position: absolute;
+  top: calc(var(--toolbar-height, 32px) + 8px);
+  left: 50%;
+  z-index: 20;
+  max-width: calc(100% - 32px);
+  padding: 5px 12px;
+  border-radius: 6px;
+  background: rgb(20 20 20 / 0.82);
+  color: white;
+  font: 12px/1.4 system-ui, sans-serif;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+#shapeHint.hidden {
+  display: none;
+}

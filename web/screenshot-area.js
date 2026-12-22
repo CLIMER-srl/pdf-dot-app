@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Screenshot di un'area: l'utente delimita un rettangolo su una pagina della scheda attiva
 // e lo esporta in PNG. Il rettangolo è conservato in coordinate della pagina PDF (punti) e
 // il ritaglio viene disegnato da PDF.js alla risoluzione scelta, indipendente dallo zoom.
@@ -85,7 +86,7 @@ export async function renderArea(app, selection, dpi) {
     annotationMode: view.pdfjsLib?.AnnotationMode?.ENABLE_STORAGE ?? 3,
     optionalContentConfigPromise: app.pdfViewer.optionalContentConfigPromise,
   }).promise;
-  const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(Error('PNG non disponibile')), 'image/png'));
+  const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(Error(t('PNG non disponibile', 'PNG unavailable'))), 'image/png'));
   canvas.width = canvas.height = 0;
   const png = withDpi(await blob.arrayBuffer(), used);
   return { blob: new Blob([png], { type: 'image/png' }), width: box.width, height: box.height, dpi: used };
@@ -194,11 +195,11 @@ function setup() {
     // Selezione corrente in punti PDF, leggibile da strumenti di prova e automazione.
     layer.dataset.page = sel ? sel.page : '';
     layer.dataset.rect = sel ? sel.rect.join(',') : '';
-    if (!sel) { size.textContent = 'Nessuna area'; return; }
+    if (!sel) { size.textContent = t('Nessuna area', 'No selection'); return; }
     const [x1, y1, x2, y2] = sel.rect;
     const dpi = fitResolution(x2 - x1, y2 - y1, resolution());
     const { width, height } = cropBox(exportViewport(mode.app, sel.page, dpi), sel.rect);
-    size.textContent = `${width} × ${height} px · pagina ${sel.page}` + (dpi !== resolution() ? ` · ridotto a ${dpi} dpi` : '');
+    size.textContent = t(`${width} × ${height} px · pagina ${sel.page}`, `${width} × ${height} px · page ${sel.page}`) + (dpi !== resolution() ? t(` · ridotto a ${dpi} dpi`, ` · reduced to ${dpi} dpi`) : '');
   }
 
   // Posiziona lo strato sopra l'area del documento e il rettangolo sopra la pagina,
@@ -308,7 +309,7 @@ function setup() {
     if (!mode?.selection || mode.busy) return;
     const current = mode;
     current.busy = save.disabled = true;
-    size.textContent = 'Preparazione del PNG…';
+    size.textContent = t('Preparazione del PNG…', 'Preparing PNG…');
     try {
       const shot = await renderArea(current.app, current.selection, resolution());
       const link = document.createElement('a');
@@ -317,10 +318,10 @@ function setup() {
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
       if (mode === current) stop();
-      tell(`PNG esportato · ${shot.width} × ${shot.height} px · ${shot.dpi} dpi`);
+      tell(t(`PNG esportato · ${shot.width} × ${shot.height} px · ${shot.dpi} dpi`, `PNG exported · ${shot.width} × ${shot.height} px · ${shot.dpi} dpi`));
     } catch (error) {
       if (mode === current) { current.busy = false; describe(); }
-      tell('Esportazione PNG non riuscita: ' + error.message);
+      tell(t('Esportazione PNG non riuscita: ', 'PNG export failed: ') + error.message);
     }
   }
 
@@ -329,7 +330,7 @@ function setup() {
     const frame = activeFrame();
     const view = frame?.contentWindow, app = view?.PDFViewerApplication;
     const container = view?.document.getElementById('viewerContainer');
-    if (!app?.pdfDocument || !container) { tell('Attendi il caricamento del documento.'); return; }
+    if (!app?.pdfDocument || !container) { tell(t('Attendi il caricamento del documento.', 'Wait for the document to load.')); return; }
     mode = { frame, view, app, container, selection: null, drag: null };
     window.addEventListener('keydown', onKey, true);
     view.addEventListener('keydown', onKey, true);

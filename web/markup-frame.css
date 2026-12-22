@@ -1,0 +1,16 @@
+/* Sottolineatura e testo barrato (caricato nell'iframe da markup.js: la CSP ammette solo
+   fogli della stessa origine; le icone sono maschere data:, ammesse da img-src). */
+#editorUnderlineButton::before,
+.editToolbar .buttons .basic.underlineButton::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 2v5a3.5 3.5 0 0 0 7 0V2' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='3' y='13' width='10' height='1.6' rx='.5'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4.5 2v5a3.5 3.5 0 0 0 7 0V2' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='3' y='13' width='10' height='1.6' rx='.5'/%3E%3C/svg%3E");
+}
+#editorStrikeOutButton::before,
+.editToolbar .buttons .basic.strikeoutButton::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.5 4.2C11 3 9.8 2.3 8.1 2.3 6 2.3 4.7 3.4 4.7 4.8c0 1.2.8 1.9 2.2 2.4M5 11.4c.5 1.4 1.8 2.3 3.6 2.3 2.1 0 3.6-1.1 3.6-2.7 0-.8-.3-1.4-.9-1.9' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='2' y='7.6' width='12' height='1.6' rx='.5'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M11.5 4.2C11 3 9.8 2.3 8.1 2.3 6 2.3 4.7 3.4 4.7 4.8c0 1.2.8 1.9 2.2 2.4M5 11.4c.5 1.4 1.8 2.3 3.6 2.3 2.1 0 3.6-1.1 3.6-2.7 0-.8-.3-1.4-.9-1.9' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round'/%3E%3Crect x='2' y='7.6' width='12' height='1.6' rx='.5'/%3E%3C/svg%3E");
+}
+.editToolbar .buttons .basic:is(.underlineButton, .strikeoutButton)::before {
+  -webkit-mask-size: 16px 16px;
+          mask-size: 16px 16px;
+}

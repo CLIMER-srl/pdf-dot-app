@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // A reading layout combines PDF.js scrolling and page pairing. The native
 // controls remain available for other combinations such as horizontal scroll.
 export function attachPageLayout(view, app) {
@@ -5,20 +6,29 @@ export function attachPageLayout(view, app) {
   const viewer = app.pdfViewer;
   const doc = view.document;
   const layouts = [
-    {id:'single', name:'Pagina singola', scroll:ScrollMode.PAGE, spread:SpreadMode.NONE},
-    {id:'continuous', name:'Scorrimento continuo', scroll:ScrollMode.VERTICAL, spread:SpreadMode.NONE},
-    {id:'double', name:'Doppia pagina', scroll:ScrollMode.PAGE, spread:SpreadMode.ODD}
+    {id:'single', name:t('Pagina singola', 'Single page'), scroll:ScrollMode.PAGE, spread:SpreadMode.NONE},
+    {id:'continuous', name:t('Scorrimento continuo', 'Continuous scrolling'), scroll:ScrollMode.VERTICAL, spread:SpreadMode.NONE},
+    {id:'double', name:t('Doppia pagina', 'Two pages'), scroll:ScrollMode.PAGE, spread:SpreadMode.ODD}
   ];
   const label = doc.createElement('label');
   label.className = 'readerPageLayout';
-  label.append('Vista pagine');
+  label.append(t('Vista pagine', 'Page layout'));
   const select = doc.createElement('select');
-  const custom = new view.Option('Personalizzata','custom');
+  const custom = new view.Option(t('Personalizzata', 'Custom'),'custom');
   custom.disabled = true;
   select.add(custom);
   for (const layout of layouts) select.add(new view.Option(layout.name,layout.id));
   label.append(select);
   doc.getElementById('secondaryToolbarButtonContainer').prepend(label);
+  const zoom = doc.getElementById('scaleSelectContainer');
+  const zoomToolbar = zoom.parentElement;
+  const narrow = view.matchMedia('(max-width: 560px)');
+  function placeZoomControl() {
+    if (narrow.matches) label.after(zoom);
+    else zoomToolbar.append(zoom);
+  }
+  narrow.addEventListener('change',placeZoomControl);
+  placeZoomControl();
   const css = doc.createElement('link');
   css.rel = 'stylesheet';
   css.href = new URL('./page-layout.css',import.meta.url).href;
@@ -45,6 +55,8 @@ export function attachPageLayout(view, app) {
   select.onfocus = sync;
   sync();
   return () => {
+    narrow.removeEventListener('change',placeZoomControl);
+    zoomToolbar.append(zoom);
     for (const event of events) app.eventBus.off(event,sync);
     label.remove();
     css.remove();

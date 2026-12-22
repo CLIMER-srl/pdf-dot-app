@@ -226,21 +226,21 @@ for (const engine of engines) {
     };
     const stored = () => page.evaluate(key => JSON.parse(localStorage.getItem(key)), KEY);
 
-    // Ordine: penna, testo libero, evidenziatore. Su WebKit, dopo penna e modalità evidenziatore,
-    // PDF.js 6.5 non crea più riquadri di testo, anche senza questo modulo (vedi la consegna).
+    // Ordine: penna, evidenziatore, testo libero. È la sequenza che su WebKit bloccava il testo
+    // libero (AbortSignal.any, corretto in viewer-compat.js; vedi free-text.test.cjs).
     await t.test('prima scelta nel primo documento', async () => {
       const frame = await open('uno');
       await tool(frame,'editorInkButton',true);
       await setInk(frame,INK);
       await draw(frame,'uno',520);
       await tool(frame,'editorInkButton',false);
+      await tool(frame,'editorHighlightButton',true);
+      await frame.locator(`#editorHighlightColorPicker [data-color="${HIGHLIGHT}"]`).click();
+      await highlight(frame);
       await tool(frame,'editorFreeTextButton',true);
       await control(frame,'editorFreeTextColor',TEXT.color);
       await control(frame,'editorFreeTextFontSize',TEXT.size);
       await write(frame,'uno','Nota uno');
-      await tool(frame,'editorHighlightButton',true);
-      await frame.locator(`#editorHighlightColorPicker [data-color="${HIGHLIGHT}"]`).click();
-      await highlight(frame);
       assert.deepEqual(await stored(),{ink:INK,highlight:{color:HIGHLIGHT},freetext:TEXT});
       const list = await saved(frame);
       checkStyle(list,1,'uno.pdf');
@@ -256,8 +256,8 @@ for (const engine of engines) {
         textColor:TEXT.color,textSize:String(TEXT.size),highlight:HIGHLIGHT},'i controlli mostrano lo stile ricordato');
       await draw(frame,'due',520);
       await tool(frame,'editorInkButton',false);
-      await write(frame,'due','Nota due');
       await highlight(frame);
+      await write(frame,'due','Nota due');
       checkStyle(await saved(frame),1,'due.pdf');
     });
 
@@ -268,8 +268,8 @@ for (const engine of engines) {
       const frame = await open('tre');
       await draw(frame,'tre',520);
       await tool(frame,'editorInkButton',false);
-      await write(frame,'tre','Nota tre');
       await highlight(frame);
+      await write(frame,'tre','Nota tre');
       checkStyle(await saved(frame),1,'tre.pdf');
     });
 

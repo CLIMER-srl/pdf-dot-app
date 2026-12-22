@@ -1,0 +1,43 @@
+.readerSidebarNavigation {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-self: stretch;
+  gap: 4px;
+  padding: 0 8px 8px;
+  color: var(--views-text-color);
+  font: menu;
+}
+.readerSidebarNavigation button {
+  padding: 5px 2px;
+  border: 1px solid var(--views-button-border-color);
+  border-radius: 4px;
+  background: var(--button-bg);
+  color: inherit;
+  font: inherit;
+}
+.readerSidebarNavigation button:enabled:hover {
+  background: var(--button-hover-bg);
+}
+.readerSidebarNavigation button[aria-pressed="true"] {
+  border-color: currentColor;
+  font-weight: bold;
+}
+.readerSidebarNavigation button:disabled {
+  opacity: .6;
+}
+.readerSidebarNavigation small {
+  grid-column: 1 / -1;
+}
+#outlinesView.withNesting button.treeItemToggler {
+  width: 20px;
+  height: 20px;
+  margin-inline-start: -20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+#outlinesView.withNesting button.treeItemToggler::before {
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
+}

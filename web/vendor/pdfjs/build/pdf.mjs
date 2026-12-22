@@ -35670,6 +35670,8 @@ class TextLayerImages {
   };
 }
 globalThis.pdfjsLib = {
+  // Used by the reader's image picker for decoded images without an ImageBitmap.
+  putBinaryImageData,
   AbortException: AbortException,
   AnnotationEditorLayer: AnnotationEditorLayer,
   AnnotationEditorParamsType: AnnotationEditorParamsType,

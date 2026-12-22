@@ -122,9 +122,9 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
     // La scheda non attiva conserva il proprio stato
     assert.equal(await other.evaluate(() => !!document.getElementById('readingStyle')), false);
     assert.deepEqual(await view(other), {page:3, scale:'0.75', sidebar:false});
-    await page.getByRole('button', {name:'altro.pdf', exact:true}).click();
+    await page.getByRole('tab', {name:'altro.pdf', exact:true}).click();
     assert.deepEqual(await view(other), {page:3, scale:'0.75', sidebar:false});
-    await page.getByRole('button', {name:'lettura.pdf', exact:true}).click();
+    await page.getByRole('tab', {name:'lettura.pdf', exact:true}).click();
     assert.equal((await view(reading)).page, 3);
 
     // Il comando di uscita della barra funziona anche senza Esc

@@ -29,7 +29,7 @@ async function openWhileSessionIsBusy(page, name) {
   // Hold a real write transaction until the selected PDF's first page is visible.
   const lock = await page.evaluateHandle(async () => {
     const db = await new Promise((resolve,reject) => {
-      const request = indexedDB.open('pdf-reader-session',1);
+      const request = indexedDB.open('pdf-reader-session');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -48,10 +48,10 @@ async function openWhileSessionIsBusy(page, name) {
     return () => { held = false; };
   });
   try {
-    const files = ['in-coda.pdf',name].map(filename => ({name:filename,mimeType:'application/pdf',buffer:bytes}));
+    const files = ['in-coda.pdf','centrale.pdf',name].map(filename => ({name:filename,mimeType:'application/pdf',buffer:bytes}));
     await page.locator('#files').setInputFiles(files);
     await page.frameLocator('iframe[title="'+name+'"]').locator('.page[data-loaded="true"] canvas').first().waitFor({timeout:15000});
-    assert.equal(await page.locator('#tabs>div').count(),2);
+    assert.equal(await page.getByRole('tab').count(),3);
     assert.equal(await page.locator('iframe').count(),1);
   } finally {
     await lock.evaluate(release => release());
@@ -64,8 +64,25 @@ async function openWhileSessionIsBusy(page, name) {
   await page.reload();
   const frame = page.frameLocator('iframe[title="'+name+'"]');
   await frame.locator('.page[data-loaded="true"] canvas').first().waitFor();
+  const tab = filename => page.getByRole('tab',{name:filename,exact:true});
+  const selected = page.getByRole('tab',{selected:true});
+  await tab(name).press('ArrowRight');
+  assert.equal(await selected.textContent(),'in-coda.pdf');
+  const queued = page.frameLocator('iframe[title="in-coda.pdf"]');
+  await queued.locator('.page[data-loaded="true"] canvas').first().waitFor();
+  await queued.locator('#next').click();
+  await tab('in-coda.pdf').press('End');
+  assert.equal(await frame.locator('#pageNumber').inputValue(),'1');
+  await tab(name).press('Home');
+  assert.equal(await queued.locator('#pageNumber').inputValue(),'2');
+  await tab('in-coda.pdf').press('ArrowRight');
+  await tab('centrale.pdf').press('Delete');
+  await tab('centrale.pdf').waitFor({state:'detached'});
+  assert.equal(await selected.textContent(),name);
+  assert.equal(await selected.evaluate(el => el === document.activeElement),true);
   await page.getByRole('button',{name:'Chiudi in-coda.pdf'}).click();
   await page.getByRole('button',{name:'Chiudi in-coda.pdf'}).waitFor({state:'detached'});
+  assert.equal(await selected.textContent(),name);
   return frame;
 }
 for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
@@ -113,7 +130,7 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
     assert.equal(await page.locator('#tabs button[aria-current=true]').textContent(),'secondo.pdf');
     assert.equal(await page.getByRole('button',{name:'Tema scuro'}).getAttribute('aria-pressed'),'true');
     assert.equal(await page.frameLocator('iframe:visible').locator('.textWidgetAnnotation input').inputValue(),'Seconda bozza');
-    await page.getByRole('button',{name:'primo.pdf',exact:true}).click();
+    await page.getByRole('tab',{name:'primo.pdf',exact:true}).click();
     assert.equal(await page.frameLocator('iframe:visible').locator('.textWidgetAnnotation input').inputValue(),'Prima bozza');
     const restoredSheet = page.frameLocator('iframe:visible').locator('.pdfViewer .page').first();
     await page.emulateMedia({media:'print'});

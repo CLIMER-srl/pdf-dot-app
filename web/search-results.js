@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Match offsets from PDF.js refer to the unnormalised text-layer strings,
 // concatenated without the synthetic line breaks used during search.
 export function attachSearchResults(view, app) {
@@ -12,7 +13,7 @@ export function attachSearchResults(view, app) {
 
   const panel = doc.createElement('section');
   panel.className = 'searchPreviews';
-  panel.setAttribute('aria-label','Anteprime dei risultati');
+  panel.setAttribute('aria-label',t('Anteprime dei risultati', 'Search previews'));
   panel.hidden = true;
   const list = doc.createElement('ol');
   const footer = doc.createElement('div');
@@ -26,8 +27,8 @@ export function attachSearchResults(view, app) {
   };
   const pageSize = 10;
   let start = 0, frame = 0, generation = 0, rowKey = '';
-  const previous = makeButton('Precedenti', () => {start -= pageSize; render();});
-  const next = makeButton('Successivi', () => {start += pageSize; render();});
+  const previous = makeButton(t('Precedenti', 'Previous'), () => {start -= pageSize; render();});
+  const next = makeButton(t('Successivi', 'Next'), () => {start += pageSize; render();});
   footer.append(count,previous,next);
   panel.append(list,footer);
   bar.bar.append(panel);
@@ -66,7 +67,7 @@ export function attachSearchResults(view, app) {
     const button = makeButton('', () => controller.selectMatch(page,match));
     button.dataset.match = page + '-' + match;
     const label = doc.createElement('strong');
-    label.textContent = 'Pagina ' + (page + 1);
+    label.textContent = t('Pagina ', 'Page ') + (page + 1);
     const excerpt = doc.createElement('span');
     excerpt.textContent = bar.findField.value;
     button.append(label,excerpt);
@@ -110,7 +111,7 @@ export function attachSearchResults(view, app) {
     for (const button of list.querySelectorAll('button')) {
       button.setAttribute('aria-current',String(button.dataset.match === selected.pageIdx+'-'+selected.matchIdx));
     }
-    count.textContent = total === 1 ? '1 risultato' : (start+1)+'–'+(start+hits.length)+' di '+total+' risultati';
+    count.textContent = total === 1 ? t('1 risultato', '1 result') : (start+1)+'–'+(start+hits.length)+t(' di ', ' of ')+total+t(' risultati', ' results');
     previous.hidden = next.hidden = total <= pageSize;
     previous.disabled = start === 0;
     next.disabled = start + pageSize >= total;

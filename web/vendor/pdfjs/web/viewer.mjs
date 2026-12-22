@@ -18654,7 +18654,14 @@ class TextLayerBuilder {
     div.addEventListener("copy", event => {
       if (!this.#enablePermissions) {
         const selection = document.getSelection();
-        event.clipboardData.setData("text/plain", removeNullCharacters(normalizeUnicode(selection.toString())));
+        const text = removeNullCharacters(normalizeUnicode(selection.toString()));
+        // The Windows WebKit port can lose a synchronous clipboardData override.
+        // Keep the native copy when the text layer needs no normalization.
+        if (text === selection.toString()) {
+          event.stopPropagation();
+          return;
+        }
+        event.clipboardData.setData("text/plain", text);
       }
       stopEvent(event);
     }, opts);
@@ -20629,7 +20636,15 @@ class PDFViewer {
         };
       }
     }
-    scrollIntoView(div, pageSpot);
+    // Pages in a spread are vertically centered. Align the tallest sheet on
+    // fit-page navigation so the top of its partner is never clipped.
+    let target = div;
+    if (!pageSpot && this._currentScaleValue === "page-fit" && div.parentElement?.classList.contains("spread")) {
+      for (const sheet of div.parentElement.children) {
+        if (sheet.clientHeight > target.clientHeight) target = sheet;
+      }
+    }
+    scrollIntoView(target, pageSpot);
     if (!this._currentScaleValue && this._location) {
       this._location = null;
     }
@@ -20762,8 +20777,19 @@ class PDFViewer {
       } else if (this._scrollMode === ScrollMode.HORIZONTAL) {
         [hPadding, vPadding] = [vPadding, hPadding];
       }
-      const pageWidthScale = (this.container.clientWidth - hPadding) / currentPage.width * currentPage.scale / this.#pageWidthScaleFactor;
-      const pageHeightScale = (this.container.clientHeight - vPadding) / currentPage.height * currentPage.scale;
+      let width = currentPage.width / currentPage.scale * this.#pageWidthScaleFactor;
+      let height = currentPage.height / currentPage.scale;
+      if ((value === "page-width" || value === "page-fit") && this.#pageWidthScaleFactor === 2) {
+        const index = this._currentPageNumber - 1;
+        const partner = this._pages[index + (index % 2 === this._spreadMode - 1 ? 1 : -1)];
+        width = currentPage.width / currentPage.scale;
+        if (partner) {
+          width += partner.width / partner.scale;
+          height = Math.max(height, partner.height / partner.scale);
+        }
+      }
+      const pageWidthScale = (this.container.clientWidth - hPadding) / width;
+      const pageHeightScale = (this.container.clientHeight - vPadding) / height;
       switch (value) {
         case "page-actual":
           scale = 1;
@@ -20791,7 +20817,7 @@ class PDFViewer {
   }
   #resetCurrentPageView() {
     const pageView = this._pages[this._currentPageNumber - 1];
-    if (this.isInPresentationMode) {
+    if (this.isInPresentationMode || this._currentScaleValue === "page-fit" || this._currentScaleValue === "page-width") {
       this.#setScale(this._currentScaleValue, {
         noScroll: true
       });
@@ -22536,7 +22562,11 @@ class SignatureManager {
     this.#uiManager = uiManager;
     this.#currentEditor = editor;
     this.#uiManager.removeEditListeners();
-    const isStorageFull = this.#isStorageFull = await this.#signatureStorage.isFull();
+    const locked = this.#signatureStorage.locked;
+    const isStorageFull = this.#isStorageFull = locked || await this.#signatureStorage.isFull();
+    this.#saveContainer.hidden = !!locked;
+    const lockHint = document.getElementById("readerSignatureLocked");
+    if (lockHint) lockHint.hidden = !locked;
     this.#saveContainer.classList.toggle("fullStorage", isStorageFull);
     this.#saveCheckbox.checked = !isStorageFull;
     await this.#overlayManager.open(this.#dialog);
@@ -24560,6 +24590,16 @@ const PDFViewerApplication = {
     if (this.pdfViewer.isInPresentationMode) {
       return;
     }
+    // Measure the sheet at the previous midpoint before the layout changes.
+    // Fixed gaps and centered pages in a spread do not scale with the sheet.
+    const sheet = origin && document.elementFromPoint(...origin)?.closest(".page[data-page-number]");
+    const scaleBefore = this.pdfViewer.currentScale;
+    let anchor;
+    if (sheet && this.pdfViewer.viewer.contains(sheet) && sheet.clientWidth && sheet.clientHeight) {
+      const before = sheet.getBoundingClientRect();
+      anchor = [(origin[0] - before.left - sheet.clientLeft) / sheet.clientWidth,
+                (origin[1] - before.top - sheet.clientTop) / sheet.clientHeight];
+    }
     this.pdfViewer.updateScale({
       drawingDelay: AppOptions.get("defaultZoomDelay"),
       steps,
@@ -24567,6 +24607,13 @@ const PDFViewerApplication = {
       origin,
       pan
     });
+    if (anchor && scaleBefore !== this.pdfViewer.currentScale && sheet.isConnected) {
+      const after = sheet.getBoundingClientRect();
+      this.pdfViewer.container.scrollBy(
+        after.left + sheet.clientLeft + anchor[0] * sheet.clientWidth - origin[0] - (pan?.[0] ?? 0),
+        after.top + sheet.clientTop + anchor[1] * sheet.clientHeight - origin[1] - (pan?.[1] ?? 0)
+      );
+    }
   },
   zoomIn() {
     this.updateZoom(1);
@@ -24943,7 +24990,8 @@ const PDFViewerApplication = {
       pagesPromise
     } = pdfViewer;
     this.pdfThumbnailViewer?.setDocument(pdfDocument);
-    const storedPromise = (this.store = new ViewHistory(pdfDocument.fingerprints[0])).getMultiple({
+    const fingerprint = pdfDocument.fingerprints[0];
+    const storedPromise = (this.store = this.externalServices.createViewHistory?.(fingerprint) ?? new ViewHistory(fingerprint)).getMultiple({
       page: null,
       zoom: (/* inlined export .DEFAULT_SCALE_VALUE */"auto"),
       scrollLeft: "0",
@@ -24961,7 +25009,7 @@ const PDFViewerApplication = {
         this._initializePdfHistory({
           fingerprint: pdfDocument.fingerprints[0],
           viewOnLoad,
-          initialDest: openAction?.get("dest")
+          initialDest: stored?.page ? null : openAction?.get("dest")
         });
         const initialBookmark = this.initialBookmark;
         const zoom = AppOptions.get("defaultZoomValue");
@@ -25439,7 +25487,13 @@ const PDFViewerApplication = {
     eventBus.on("zoomout", this.zoomOut.bind(this), opts);
     eventBus.on("zoomreset", this.zoomReset.bind(this), opts);
     eventBus.on("pagenumberchanged", onPageNumberChanged.bind(this), opts);
-    eventBus.on("scalechanged", evt => pdfViewer.currentScaleValue = evt.value, opts);
+    eventBus.on("scalechanged", ({ value }) => {
+      const page = pdfViewer.currentPageNumber;
+      pdfViewer.currentScaleValue = value;
+      // An explicit fit-page selection should show the entire current sheet,
+      // including its top when the reader was halfway down the page.
+      if (value === "page-fit") pdfViewer.currentPageNumber = page;
+    }, opts);
     eventBus.on("rotatecw", this.rotatePages.bind(this, 90), opts);
     eventBus.on("rotateccw", this.rotatePages.bind(this, -90), opts);
     eventBus.on("optionalcontentconfig", evt => pdfViewer.optionalContentConfigPromise = evt.promise, opts);
@@ -25474,7 +25528,7 @@ const PDFViewerApplication = {
       }
     } = this;
     this._touchManager = new TouchManager({
-      container: window,
+      container: pdfViewer.container,
       isPinchingDisabled: () => pdfViewer.isInPresentationMode,
       isPinchingStopped: () => this.overlayManager?.active,
       onPinching: this.touchPinchCallback.bind(this),
@@ -25825,7 +25879,11 @@ function onResize() {
   }
   const currentScaleValue = pdfViewer.currentScaleValue;
   if (currentScaleValue === "auto" || currentScaleValue === "page-fit" || currentScaleValue === "page-width") {
+    const page = pdfViewer.currentPageNumber;
     pdfViewer.currentScaleValue = currentScaleValue;
+    if (currentScaleValue === "page-fit" && this.isInitialViewSet) {
+      pdfViewer.currentPageNumber = page;
+    }
   }
   pdfViewer.update();
 }
@@ -25937,7 +25995,7 @@ function onWheel(evt) {
   const origin = [evt.clientX, evt.clientY];
   if (isPinchToZoom || evt.ctrlKey && supportsMouseWheelZoomCtrlKey || evt.metaKey && supportsMouseWheelZoomMetaKey) {
     evt.preventDefault();
-    if (this._isScrolling || document.visibilityState === "hidden" || this.overlayManager.active) {
+    if ((this._isScrolling && !isPinchToZoom) || document.visibilityState === "hidden" || this.overlayManager.active) {
       return;
     }
     if (isPinchToZoom && supportsPinchToZoom) {

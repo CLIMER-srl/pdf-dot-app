@@ -1,4 +1,5 @@
 import { writeDraft } from './session.js';
+import { t } from './language.js';
 
 // PDF.js editors can mutate an existing storage entry in place. Compare the
 // serialized edits after user activity, including undo back to empty storage.
@@ -17,17 +18,31 @@ export function watchDraft(tab, view, revision, notify) {
   function releaseStroke(event) {
     if (!drawingPointers.delete(event.pointerId)) return;
     if (!drawingPointers.size) {
-      notify('Salvataggio del disegno · ' + tab.name);
+      notify(t('Salvataggio del disegno · ', 'Saving drawing · ') + tab.name);
       clearTimeout(timer);
       timer = undefined;
       schedule();
     }
   }
-  const events = ['input', 'change', 'pointerup', 'keyup', 'focusout'];
+  const events = ['input', 'change', 'pointerup', 'keyup', 'focusout', 'drop'];
   const schedule = () => {
     pending = true;
-    if (!running && !disposed && !timer) timer = setTimeout(flush, 800);
+    if (!running && !disposed && !timer) timer = setTimeout(flush, 400);
   };
+  // The dialog for image signatures and profile suggestions can finish
+  // asynchronously, without another click inside the PDF frame.
+  const edits = ['annotationeditorstateschanged','annotationeditorparamschanged','switchannotationeditormode'];
+  function flushSoon() {
+    if (disposed) return;
+    clearTimeout(timer);
+    timer = undefined;
+    if (running) pending = true;
+    else if (!drawingPointers.size) timer = setTimeout(flush,0);
+  }
+  const visibility = () => { if (document.hidden || tab.frame.hidden) flushSoon(); };
+  const observer = new MutationObserver(visibility);
+  observer.observe(tab.frame,{attributes:true,attributeFilter:['hidden']});
+  document.addEventListener('visibilitychange',visibility);
   async function flush() {
     timer = undefined;
     if (disposed || running || drawingPointers.size) return;
@@ -52,15 +67,15 @@ export function watchDraft(tab, view, revision, notify) {
       if (disposed) return;
       if (!updated) {
         stop();
-        notify('La sessione di ' + tab.name + ' è cambiata. Scarica una copia per conservare le modifiche.');
+        notify(t('La sessione di ' + tab.name + ' è cambiata. Scarica una copia per conservare le modifiche.', 'Session changed for ' + tab.name + '. Download a copy to keep your edits.'));
         return;
       }
       revision++;
       tab.hasDraft = true;
       savedHash = hash;
-      notify('Bozza salvata sul dispositivo · ' + tab.name);
+      notify(t('Bozza salvata sul dispositivo · ', 'Draft saved on device · ') + tab.name);
     } catch {
-      if (!disposed) notify('Bozza non salvata per ' + tab.name + '. Scarica il PDF per conservare le modifiche.');
+      if (!disposed) notify(t('Bozza non salvata per ' + tab.name + '. Scarica il PDF per conservare le modifiche.', 'Draft not saved for ' + tab.name + '. Download the PDF to keep your edits.'));
     } finally {
       running = false;
       if (pending) schedule();
@@ -73,12 +88,16 @@ export function watchDraft(tab, view, revision, notify) {
     view.removeEventListener('pointerup', releaseStroke, true);
     view.removeEventListener('pointercancel', releaseStroke, true);
     for (const event of events) view.removeEventListener(event, schedule, true);
-    tab.app.eventBus.off('annotationeditorstateschanged', schedule);
+    observer.disconnect();
+    document.removeEventListener('visibilitychange',visibility);
+    for (const event of edits) tab.app.eventBus.off(event,schedule);
+    view.removeEventListener('readeredit',flushSoon);
   }
   view.addEventListener('pointerdown', startStroke, true);
   view.addEventListener('pointerup', releaseStroke, true);
   view.addEventListener('pointercancel', releaseStroke, true);
   for (const event of events) view.addEventListener(event, schedule, true);
-  tab.app.eventBus.on('annotationeditorstateschanged', schedule);
+  for (const event of edits) tab.app.eventBus.on(event,schedule);
+  view.addEventListener('readeredit',flushSoon);
   return stop;
 }

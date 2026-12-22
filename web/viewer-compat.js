@@ -48,7 +48,36 @@ export function offscreenCanvasShim(view) {
   };
 }
 
+// 3. WebKit può non propagare l'interruzione di un segnale creato con AbortSignal.any: se
+//    il segnale combinato viene raccolto dal GC prima dell'abort, gli ascoltatori registrati
+//    con quel segnale restano attivi. PDF.js registra i clic del livello annotazioni con
+//    AbortSignal.any([uiManager, clickAC]): dopo penna → evidenziatore → testo libero il
+//    livello riceveva ogni pointerdown due volte, il secondo annullava il primo
+//    (#hadPointerDown) e il riquadro di testo non veniva mai creato.
+//    Questa versione tiene il segnale combinato legato alle sorgenti con un ascoltatore
+//    «abort» ordinario, che lo mantiene vivo finché una sorgente può interromperlo.
+export function abortSignalAny(view) {
+  return function any(signals) {
+    const controller = new view.AbortController();
+    const list = [...signals];
+    const done = list.find(signal => signal.aborted);
+    if (done) {
+      controller.abort(done.reason);
+      return controller.signal;
+    }
+    const abort = event => {
+      for (const signal of list) signal.removeEventListener('abort', abort);
+      controller.abort(event.target.reason);
+    };
+    for (const signal of list) signal.addEventListener('abort', abort);
+    return controller.signal;
+  };
+}
+
 export function prepareViewer(view) {
+  if (view.AbortSignal && !view.AbortSignal.any?.stable) {
+    view.AbortSignal.any = Object.assign(abortSignalAny(view), { stable: true });
+  }
   if (typeof view.OffscreenCanvas === 'undefined') {
     view.OffscreenCanvas = offscreenCanvasShim(view);
     // Il worker non vede il sostituto: segnala l'assenza del supporto nativo.

@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // One history per viewer. Store PDF-space coordinates so zoom changes and
 // different window sizes do not turn a saved position into a pixel offset.
 export function attachNavigation(view, app) {
@@ -10,7 +11,7 @@ export function attachNavigation(view, app) {
   let interacted = false;
   const group = doc.createElement('span');
   group.setAttribute('role','group');
-  group.setAttribute('aria-label','Cronologia di lettura');
+  group.setAttribute('aria-label',t('Cronologia di lettura', 'Reading history'));
   group.className = 'toolbarHorizontalGroup';
 
   function button(label, symbol, direction) {
@@ -24,8 +25,8 @@ export function attachNavigation(view, app) {
     group.append(control);
     return control;
   }
-  const back = button('Indietro nella cronologia','←',-1);
-  const forward = button('Avanti nella cronologia','→',1);
+  const back = button(t('Indietro nella cronologia', 'Go back in history'),'←',-1);
+  const forward = button(t('Avanti nella cronologia', 'Go forward in history'),'→',1);
   doc.getElementById('toolbarViewerLeft').append(group);
 
   function sync() {

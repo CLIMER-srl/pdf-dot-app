@@ -1,0 +1,8 @@
+{
+  "name": "pdf-reader-packaging",
+  "private": true,
+  "devDependencies": {
+    "electron-builder": "26.18.0",
+    "electron-x86": "npm:electron@43.9.2"
+  }
+}

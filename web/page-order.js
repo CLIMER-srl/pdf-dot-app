@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Ordine delle pagine per il dialogo «Organizza pagine».
 // Le funzioni pure lavorano su indici a base zero; il testo usa numeri da 1.
 
@@ -5,9 +6,9 @@ export function parseOrder(text, count) {
   const pages = [];
   for (const part of text.split(',')) {
     const match = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(part.trim());
-    if (!match) throw Error('Usa numeri o intervalli separati da virgole.');
+    if (!match) throw Error(t('Usa numeri o intervalli separati da virgole.', 'Use comma-separated page numbers or ranges.'));
     const first = Number(match[1]), last = Number(match[2] || first);
-    if (first < 1 || last < first || last > count) throw Error('Intervallo fuori dal documento.');
+    if (first < 1 || last < first || last > count) throw Error(t('Intervallo fuori dal documento.', 'Page range outside the document.'));
     for (let n = first; n <= last; n++) pages.push(n - 1);
   }
   return pages;
@@ -37,6 +38,21 @@ export function move(pages, from, to) {
 export const duplicate = (pages, at) => [...pages.slice(0, at + 1), pages[at], ...pages.slice(at + 1)];
 export const remove = (pages, at) => pages.filter((_, i) => i !== at);
 
+// Rotazioni scelte per le singole voci (gradi in senso orario, in aggiunta a quella del file).
+export const normalizeAngle = angle => ((angle % 360) + 360) % 360;
+export const turn = (turns, at, delta) => turns.map((t, i) => i === at ? normalizeAngle(t + delta) : t);
+
+// Quando l'ordine cambia dal campo di testo, ogni voce riprende la rotazione della prima voce
+// non ancora usata con la stessa pagina; le pagine nuove partono senza rotazione.
+function carryValues(pages, values, next, fallback) {
+  const left = new Map();
+  pages.forEach((page, i) => { if (!left.has(page)) left.set(page, []); left.get(page).push(values[i]); });
+  return next.map(page => left.get(page)?.shift() ?? fallback);
+}
+export function carryTurns(pages, turns, next) {
+  return carryValues(pages, turns, next, 0);
+}
+
 const el = id => document.getElementById(id);
 
 function ensureStyles() {
@@ -56,9 +72,9 @@ export function pageList(pdf) {
   if (!list) {
     list = document.createElement('ol');
     list.id = 'pageList';
-    list.setAttribute('aria-label', 'Ordine delle pagine');
-    range.closest('label').after(list);
+    el('extractControls').after(list);
   }
+  list.setAttribute('aria-label', t('Ordine delle pagine', 'Page order'));
   let live = el('pageListStatus');
   if (!live) {
     live = document.createElement('p');
@@ -67,7 +83,16 @@ export function pageList(pdf) {
     live.setAttribute('aria-live', 'polite');
     list.after(live);
   }
-  let pages = [], dragged = null;
+  let pages = [], turns = [], dragged = null;
+  const extract = el('extractPages');
+  const extractCount = el('extractCount');
+  let selected = Array(count).fill(false);
+  function showSelection() {
+    const total = selected.filter(Boolean).length;
+    extract.disabled = !total || range.hasAttribute('aria-invalid');
+    extractCount.textContent = total === 0 ? t('Seleziona le miniature per estrarre le pagine.', 'Select thumbnails to extract pages.')
+      : total === 1 ? t('1 pagina selezionata', '1 page selected') : total + t(' pagine selezionate', ' pages selected');
+  }
   const thumbs = new Map();
   let rendering = Promise.resolve();
   const observer = new IntersectionObserver(entries => {
@@ -91,8 +116,9 @@ export function pageList(pdf) {
   }
 
   function announce(text) { live.textContent = text; }
-  function commit(next, message, focus) {
+  function commit(next, message, focus, nextTurns = next.map(() => 0)) {
     pages = next;
+    turns = nextTurns;
     range.value = formatOrder(pages);
     range.removeAttribute('aria-invalid');
     draw(focus);
@@ -108,25 +134,44 @@ export function pageList(pdf) {
   }
   function draw(focus) {
     observer.disconnect();
+    showSelection();
     list.replaceChildren(...pages.map((page, i) => {
       const item = document.createElement('li');
       item.draggable = true;
       item.dataset.index = i;
-      const name = `pagina ${page + 1}, posizione ${i + 1} di ${pages.length}`;
+      const name = t(`pagina ${page + 1}, posizione ${i + 1} di ${pages.length}`, `page ${page + 1}, position ${i + 1} of ${pages.length}`);
+      const angle = turns[i] || 0;
+      item.dataset.turn = angle;
       const img = document.createElement('img');
       img.alt = ''; img.dataset.page = page;
+      img.style.setProperty('--turn', angle + 'deg');
       const caption = document.createElement('span');
       caption.textContent = String(page + 1);
-      caption.title = 'Pagina ' + (page + 1);
+      caption.title = t('Pagina ', 'Page ') + (page + 1);
       const tools = document.createElement('span');
       tools.className = 'tools';
       tools.append(
-        button('↑', 'Sposta prima: ' + name, 'up', i === 0),
-        button('↓', 'Sposta dopo: ' + name, 'down', i === pages.length - 1),
-        button('⧉', 'Duplica ' + name, 'copy'),
-        button('✕', 'Rimuovi ' + name, 'drop'),
+        button('↑', t('Sposta prima: ', 'Move earlier: ') + name, 'up', i === 0),
+        button('↓', t('Sposta dopo: ', 'Move later: ') + name, 'down', i === pages.length - 1),
+        button(t('Duplica', 'Duplicate'), t('Duplica ', 'Duplicate ') + name, 'copy'),
+        button(t('Elimina', 'Delete'), t('Elimina ', 'Delete ') + name, 'drop', pages.length === 1),
       );
-      item.append(img, caption, tools);
+      const rotation = document.createElement('span');
+      rotation.className = 'turns';
+      const badge = document.createElement('small'); // non uno span: le miniature si leggono con span:first-of-type
+      badge.className = 'turn';
+      badge.textContent = angle ? angle + '°' : '';
+      badge.title = angle ? t(`Ruotata di ${angle}° nella copia`, `Rotated ${angle}° in the copy`) : '';
+      rotation.append(
+        button('↺', t('Ruota a sinistra: ', 'Rotate left: ') + name, 'ccw'),
+        badge,
+        button('↻', t('Ruota a destra: ', 'Rotate right: ') + name, 'cw'),
+      );
+      const pick = document.createElement('input');
+      pick.type = 'checkbox';
+      pick.checked = selected[i];
+      pick.setAttribute('aria-label', t('Estrai ', 'Extract ') + name);
+      item.append(pick, img, caption, tools, rotation);
       observer.observe(img);
       return item;
     }));
@@ -138,18 +183,46 @@ export function pageList(pdf) {
     }
   }
 
+  list.onchange = event => {
+    const pick = event.target;
+    if (pick.type !== 'checkbox') return;
+    selected[Number(pick.closest('li').dataset.index)] = pick.checked;
+    showSelection();
+  };
   list.onclick = event => {
     const b = event.target.closest('button[data-action]');
-    if (!b) return;
+    if (!b) {
+      if (event.target.matches('li, li > span:first-of-type')) event.target.closest('li').querySelector('input').click();
+      return;
+    }
     const i = Number(b.closest('li').dataset.index), n = pages[i] + 1;
     const action = b.dataset.action;
-    if (action === 'up') commit(move(pages, i, i - 1), `Pagina ${n} in posizione ${i}.`, [i - 1, 'up']);
-    if (action === 'down') commit(move(pages, i, i + 1), `Pagina ${n} in posizione ${i + 2}.`, [i + 1, 'down']);
-    if (action === 'copy') commit(duplicate(pages, i), `Pagina ${n} duplicata.`, [i + 1, 'copy']);
-    if (action === 'drop') commit(remove(pages, i), `Pagina ${n} rimossa.`, [i, 'drop']);
+    if (action === 'up') selected = move(selected, i, i - 1);
+    if (action === 'down') selected = move(selected, i, i + 1);
+    if (action === 'copy') selected.splice(i + 1, 0, false);
+    if (action === 'drop') selected.splice(i, 1);
+    if (action === 'up') commit(move(pages, i, i - 1), t(`Pagina ${n} in posizione ${i}.`, `Page ${n} is now in position ${i}.`), [i - 1, 'up'], move(turns, i, i - 1));
+    if (action === 'down') commit(move(pages, i, i + 1), t(`Pagina ${n} in posizione ${i + 2}.`, `Page ${n} is now in position ${i + 2}.`), [i + 1, 'down'], move(turns, i, i + 1));
+    if (action === 'copy') commit(duplicate(pages, i), t(`Pagina ${n} duplicata.`, `Page ${n} duplicated.`), [i + 1, 'copy'], duplicate(turns, i));
+    if (action === 'drop') commit(remove(pages, i), t(`Pagina ${n} rimossa.`, `Page ${n} removed.`), [i, 'drop'], remove(turns, i));
+    if (action === 'cw' || action === 'ccw') {
+      const next = turn(turns, i, action === 'cw' ? 90 : -90);
+      commit(pages, t(`Pagina ${n} ruotata di ${next[i]}°.`, `Page ${n} rotated ${next[i]}°.`), [i, action], next);
+    }
   };
   list.onkeydown = event => {
     const item = event.target.closest('li');
+    if (item && event.key === 'Delete' && !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+      event.preventDefault();
+      if (!event.repeat) item.querySelector('[data-action="drop"]:not(:disabled)')?.click();
+      return;
+    }
+    // R e Maiusc+R ruotano la voce che contiene il focus, come nella vista di lettura.
+    if (item && (event.key === 'r' || event.key === 'R') && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      event.preventDefault();
+      item.querySelector(`[data-action="${event.shiftKey ? 'ccw' : 'cw'}"]`)?.click();
+      return;
+    }
     if (!item || !event.altKey || !['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(event.key)) return;
     event.preventDefault();
     item.querySelector(`[data-action="${/Up|Left/.test(event.key) ? 'up' : 'down'}"]:not(:disabled)`)?.click();
@@ -185,7 +258,8 @@ export function pageList(pdf) {
     }
     const from = dragged;
     dragged = null;
-    if (to !== from) commit(move(pages, from, to), `Pagina ${pages[from] + 1} in posizione ${to + 1}.`, [to, 'up']);
+    selected = move(selected, from, to);
+    if (to !== from) commit(move(pages, from, to), t(`Pagina ${pages[from] + 1} in posizione ${to + 1}.`, `Page ${pages[from] + 1} is now in position ${to + 1}.`), [to, 'up'], move(turns, from, to));
     else draw();
   };
   list.ondragend = () => {
@@ -194,13 +268,32 @@ export function pageList(pdf) {
   };
   range.oninput = () => {
     try {
-      pages = parseOrder(range.value, count);
+      const next = parseOrder(range.value, count);
+      selected = carryValues(pages, selected, next, false);
+      turns = carryTurns(pages, turns, next);
+      pages = next;
       range.removeAttribute('aria-invalid');
       draw();
-    } catch { range.setAttribute('aria-invalid', 'true'); }
+    } catch { range.setAttribute('aria-invalid', 'true'); showSelection(); }
   };
 
   commit([...Array(count).keys()]);
   announce('');
-  return { stop() { observer.disconnect(); list.replaceChildren(); } };
+  return {
+    stop() { observer.disconnect(); list.replaceChildren(); },
+    restore(snapshot) {
+      const {order, rotations, selection} = snapshot;
+      if (!Array.isArray(order) || !order.length || !Array.isArray(rotations) ||
+          !Array.isArray(selection) || order.length !== rotations.length || order.length !== selection.length ||
+          order.some(n => !Number.isInteger(n) || n < 0 || n >= count) ||
+          rotations.some(n => ![0,90,180,270].includes(n)) || selection.some(n => typeof n !== 'boolean')) return false;
+      selected = selection;
+      commit(order, '', undefined, rotations);
+      return true;
+    },
+    snapshot: () => ({order:pages,rotations:turns,selection:selected}),
+    // Rotazione aggiuntiva di ogni voce, nello stesso ordine del campo #range.
+    rotations: () => [...turns],
+    selection: () => [...selected],
+  };
 }

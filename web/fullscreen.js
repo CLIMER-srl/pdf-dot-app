@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Lettura a schermo intero con le barre del lettore nascoste.
 // Usa il fullscreen di sistema se disponibile, altrimenti una modalità lettura nella finestra.
 const root = document.documentElement;
@@ -70,7 +71,7 @@ export async function enter() {
   const frame = activeFrame();
   const view = frame?.contentWindow, app = view?.PDFViewerApplication;
   if (!app?.pdfDocument) {
-    document.getElementById('message').textContent = 'Attendi il caricamento del documento.';
+    document.getElementById('message').textContent = t('Attendi il caricamento del documento.', 'Wait for the document to load.');
     return;
   }
   const doc = frame.contentDocument;

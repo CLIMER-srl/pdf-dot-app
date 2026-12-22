@@ -1,0 +1,63 @@
+/* Evidenziatore rettangolare (caricato nell'iframe da area-highlight.js: la CSP ammette solo
+   fogli della stessa origine; l'icona è una maschera data:, ammessa da img-src). */
+#editorAreaHighlightButton::before {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1.5' y='3.5' width='13' height='9' rx='1' fill='none' stroke='black' stroke-width='1.2' stroke-dasharray='2 1.5'/%3E%3Crect x='4' y='6' width='8' height='4' opacity='.6'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect x='1.5' y='3.5' width='13' height='9' rx='1' fill='none' stroke='black' stroke-width='1.2' stroke-dasharray='2 1.5'/%3E%3Crect x='4' y='6' width='8' height='4' opacity='.6'/%3E%3C/svg%3E");
+}
+/* Strumento attivo: il trascinamento disegna un'area invece di selezionare il testo. */
+#viewerContainer.areaHighlighting .page {
+  cursor: crosshair;
+  -webkit-user-select: none;
+          user-select: none;
+  touch-action: none;
+}
+#viewerContainer.areaHighlighting .page :is(.textLayer, .annotationLayer, .annotationEditorLayer) {
+  pointer-events: none;
+}
+.areaHighlightDraft {
+  position: absolute;
+  z-index: 10;
+  box-sizing: border-box;
+  border: 1px dashed rgb(0 0 0 / 0.6);
+  background: rgb(255 240 102 / 0.7);
+  mix-blend-mode: multiply; /* come l'evidenziazione finale: il contenuto resta leggibile */
+  pointer-events: none;
+}
+/* Selezione da tastiera (compito 13): rettangolo con il colore dell'evidenziazione, bordo
+   continuo e anello di focus doppio, leggibile su fondo chiaro e scuro. */
+#areaHighlightKeyboard {
+  position: absolute;
+  z-index: 10;
+  box-sizing: border-box;
+  border: 2px solid rgb(0 0 0 / 0.85);
+  background: rgb(255 240 102 / 0.55);
+  mix-blend-mode: multiply;
+}
+#areaHighlightKeyboard:focus { outline: 3px solid #0060df; outline-offset: 2px; box-shadow: 0 0 0 7px #fff; }
+#areaHighlightHint {
+  position: fixed;
+  z-index: 100000;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  max-width: min(42rem, 94vw);
+  box-sizing: border-box;
+  padding: 6px 12px;
+  border: 1px solid currentColor;
+  border-radius: 6px;
+  color: var(--main-color, #15141a);
+  background: var(--toolbar-bg-color, #f9f9fb);
+  font: message-box;
+  text-align: center;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.25);
+}
+#areaHighlightHint[hidden] { display: none; }
+#areaHighlightHint p { margin: 2px 0; }
+#areaHighlightStatus { font-weight: 600; }
+/* Contrasto elevato: i colori di sistema sostituiscono sfondo e ombre, quindi bordo e
+   anello di focus usano i colori di sistema, ben distinti dal contenuto della pagina. */
+@media (forced-colors: active) {
+  #areaHighlightKeyboard { border: 3px dashed Highlight; background: transparent; mix-blend-mode: normal; forced-color-adjust: none; }
+  #areaHighlightKeyboard:focus { outline: 3px solid CanvasText; outline-offset: 3px; box-shadow: none; }
+  #areaHighlightHint { border-color: CanvasText; box-shadow: none; }
+}

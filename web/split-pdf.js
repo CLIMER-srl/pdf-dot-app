@@ -1,9 +1,11 @@
+import { t } from './language.js';
 import {Zip, ZipPassThrough} from './vendor/fflate.js';
+import { copyPages } from './copy-pages.js';
 
 // Each output document owns its copied pages and resources. Stream completed
 // parts into the archive without recompressing PDF streams already compressed.
 export async function splitPdf(source, partSize, signal, progress) {
-  if (!Number.isSafeInteger(partSize) || partSize < 1) throw Error('Inserisci un numero intero positivo di pagine per file.');
+  if (!Number.isSafeInteger(partSize) || partSize < 1) throw Error(t('Inserisci un numero intero positivo di pagine per file.', 'Enter a positive whole number of pages per file.'));
   const count = source.getPageCount();
   const total = Math.ceil(count / partSize);
   const digits = Math.max(2, String(total).length);
@@ -19,7 +21,7 @@ export async function splitPdf(source, partSize, signal, progress) {
     const doc = await globalThis.PDFLib.PDFDocument.create();
     const length = Math.min(partSize, count-first);
     const indices = Array.from({length}, (_,i) => first+i);
-    for (const page of await doc.copyPages(source, indices)) doc.addPage(page);
+    for (const page of await copyPages(doc, source, indices)) doc.addPage(page);
     const entry = new ZipPassThrough('parte-' + String(number).padStart(digits,'0') + '.pdf');
     zip.add(entry);
     entry.push(await doc.save(), true);

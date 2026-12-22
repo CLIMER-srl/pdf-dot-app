@@ -1,0 +1,32 @@
+/* Rotazione della vista (caricato nell'iframe da page-rotation.js). Le icone sono quelle del
+   menu » di PDF.js, già nel pacchetto (percorso relativo a questo foglio). */
+#readerRotation {
+  margin-inline-start: 4px;
+}
+#readerRotateCw::before {
+  -webkit-mask-image: url(vendor/pdfjs/web/images/secondaryToolbarButton-rotateCw.svg);
+          mask-image: url(vendor/pdfjs/web/images/secondaryToolbarButton-rotateCw.svg);
+}
+#readerRotateCcw::before {
+  -webkit-mask-image: url(vendor/pdfjs/web/images/secondaryToolbarButton-rotateCcw.svg);
+          mask-image: url(vendor/pdfjs/web/images/secondaryToolbarButton-rotateCcw.svg);
+}
+/* Vista ruotata: il pulsante mostra che l'orientamento non è quello del file. */
+#readerRotation:not([data-rotation="0"]) {
+  border-radius: 4px;
+  box-shadow: inset 0 0 0 1px var(--toolbar-icon-bg-color);
+}
+.readerRotationStatus {
+  position: absolute !important;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* Su schermi stretti i comandi restano nel menu » e nei tasti R / Maiusc+R. */
+@media all and (max-width: 690px) {
+  #readerRotation {
+    display: none;
+  }
+}

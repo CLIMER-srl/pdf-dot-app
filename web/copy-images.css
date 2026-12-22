@@ -1,0 +1,30 @@
+#readerImagesDialog {
+  box-sizing: border-box;
+  width: min(32rem, 92vw);
+  max-height: 85vh;
+  overflow: auto;
+  color: var(--main-color);
+  background: var(--toolbar-bg-color);
+  padding: 1rem;
+}
+#readerImagesDialog h2 { font-size: 1.15rem; }
+#readerImagesDialog p { margin-block: .6rem; }
+#readerImagesDialog button {
+  font: inherit;
+  color: inherit;
+  background: var(--toolbar-bg-color);
+  border: 1px solid currentColor;
+  border-radius: .3rem;
+  padding: .5rem;
+  cursor: pointer;
+}
+#readerImagesList {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr));
+  gap: .5rem;
+  margin-bottom: .75rem;
+}
+#readerImagesList button { display: grid; justify-items: center; gap: .35rem; }
+#readerImagesList canvas { max-width: 100%; }
+#readerImagesDialog img { display: block; max-width: 100%; max-height: 10rem; margin-block: .5rem; }
+#readerCopyImages::before { mask-image: url('./vendor/pdfjs/web/images/toolbarButton-editorStamp.svg'); }

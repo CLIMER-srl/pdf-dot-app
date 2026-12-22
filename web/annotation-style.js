@@ -1,3 +1,4 @@
+import { t } from './language.js';
 // Ricorda localmente l'ultimo stile scelto per penna, evidenziatore e testo libero e lo
 // applica alla prossima annotazione di ogni documento, anche dopo un riavvio.
 //
@@ -10,6 +11,22 @@
 //   un'annotazione esistente o si cambia strumento. Non è una scelta: non viene salvato.
 // Si salvano quindi solo le scelte fatte senza selezione, cioè esattamente i valori che
 // PDF.js userà per l'annotazione successiva. Le annotazioni esistenti non vengono toccate.
+//
+// Evidenziatore multicolore (compito 11). PDF.js 6.5 lascia selezionata l'evidenziazione appena
+// creata e, con una selezione, la tavolozza principale ricolora la selezione e mostra il suo
+// colore; non torna ai predefiniti quando la selezione si svuota né dopo Annulla/Ripristina.
+// Scegliendo il colore del brano successivo si ricolorava quindi il brano precedente, e la
+// barra indicava un colore diverso da quello del tratto successivo. Qui:
+// - la tavolozza principale vale sempre per il tratto successivo: un clic toglie prima la
+//   selezione (il colore di un'evidenziazione esistente si cambia dalla sua barra);
+// - la barra mostra i valori del tratto successivo: tutti senza selezione, il colore
+//   dell'evidenziatore sempre (defaultPropertiesToUpdate delle classi registrate);
+// - una scelta fatta in un'altra scheda mentre qui c'è una selezione va direttamente ai
+//   predefiniti (updateDefaultParams), senza toccare le annotazioni selezionate.
+// Penna e testo libero mantengono il comportamento di PDF.js: i loro controlli, con una
+// selezione, modificano le annotazioni selezionate. Agganci: eventi «editingstateschanged»,
+// «annotationeditorparamschanged», uiManager.registerEditorTypes, hasSelection, unselectAll,
+// updateDefaultParams e defaultPropertiesToUpdate delle classi degli strumenti.
 
 export const KEY = 'pdf-reader-annotation-style';
 // Valori di AnnotationEditorParamsType in PDF.js 6.5, usati se pdfjsLib non li espone.
@@ -86,7 +103,7 @@ function save() {
     if (warned) return;
     warned = true;
     const out = document.getElementById('message');
-    if (out) out.textContent = 'Stile delle annotazioni ricordato solo fino alla chiusura: archivio locale non disponibile.';
+    if (out) out.textContent = t('Stile delle annotazioni ricordato solo fino alla chiusura: archivio locale non disponibile.', 'Local storage unavailable. Annotation style will be remembered until you close the reader.');
   }
 }
 
@@ -99,10 +116,20 @@ function typesOf(view) {
 const selected = viewer => viewer.uiManager ? viewer.uiManager.hasSelection : !!viewer.view.document.querySelector('.selectedEditor');
 
 // Applica preferenze come se fossero scelte dai controlli, senza registrarle di nuovo.
-// Con annotazioni selezionate non applica nulla: le modificherebbe.
+// Con annotazioni selezionate PDF.js modificherebbe quelle: i valori vanno allora direttamente
+// ai predefiniti delle classi degli strumenti (come fa PDF.js senza selezione).
 function apply(viewer, list) {
   const { app, view } = viewer;
-  if (!list.length || !app.eventBus || selected(viewer)) return;
+  if (!list.length || !app.eventBus) return;
+  if (selected(viewer)) {
+    const types = typesOf(view);
+    for (const [name, value] of list) {
+      if (types[name] === undefined) continue;
+      for (const type of viewer.types) type.updateDefaultParams?.(types[name], value);
+    }
+    viewer.resync?.();
+    return;
+  }
   const types = typesOf(view);
   const details = [];
   applying = true;
@@ -135,14 +162,48 @@ async function attach(view) {
   const app = view.PDFViewerApplication;
   if (!app) return;
   await app.initializedPromise;
-  const viewer = { view, app, uiManager: null, ready: false };
+  const viewer = { view, app, uiManager: null, ready: false, types: [] };
   viewers.add(viewer);
   view.addEventListener('pagehide', () => viewers.delete(viewer));
   const bus = app.eventBus;
   bus.on('annotationeditoruimanager', ({ uiManager }) => {
     viewer.uiManager = uiManager;
     viewer.ready = false;
+    viewer.types = [];
+    const register = uiManager.registerEditorTypes;
+    uiManager.registerEditorTypes = function (types) {
+      viewer.types = [...types];
+      return register.call(this, types);
+    };
   });
+  // La barra mostra i valori dell'annotazione successiva: tutti senza selezione, il colore
+  // dell'evidenziatore sempre (la tavolozza principale non si riferisce alla selezione).
+  let pending = false;
+  const resync = viewer.resync = () => {
+    if (pending) return;
+    pending = true;
+    queueMicrotask(() => {
+      pending = false;
+      if (!viewer.ready) return;
+      const highlight = typesOf(view).HIGHLIGHT_COLOR;
+      let details = viewer.types.flatMap(type => type.defaultPropertiesToUpdate || []);
+      if (selected(viewer)) details = details.filter(([type]) => type === highlight);
+      if (details.length) bus.dispatch('annotationeditorparamschanged', { source: viewer, details });
+    });
+  };
+  bus.on('editingstateschanged', ({ details }) => { if (details?.hasSelectedEditor === false) resync(); });
+  bus.on('annotationeditorparamschanged', event => { if (event.source !== viewer) resync(); });
+  // Tavolozza principale dell'evidenziatore: sceglie il colore del tratto successivo. Un
+  // colore scelto lì con un'evidenziazione selezionata (per esempio quella appena creata, che
+  // PDF.js lascia selezionata) la ricolorerebbe: la selezione si toglie prima. Il colore di
+  // un'evidenziazione esistente si cambia dalla sua barra («Cambia colore»).
+  const keepSelection = event => {
+    if (event.type === 'keydown' && event.key !== 'Enter' && event.key !== ' ') return;
+    if (!event.target.closest?.('#editorHighlightColorPicker [data-color]')) return;
+    if (viewer.uiManager?.hasSelection) viewer.uiManager.unselectAll();
+  };
+  view.document.addEventListener('click', keepSelection, true);
+  view.document.addEventListener('keydown', keepSelection, true);
   // PDF.js registra gli strumenti quando crea il primo livello di annotazione e, solo da quel
   // momento, accetta nuovi valori predefiniti. La registrazione emette questo evento.
   bus.on('annotationeditorparamschanged', event => {
