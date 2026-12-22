@@ -1,6 +1,12 @@
 name: PDF Reader mobile
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to test
+        type: choice
+        options: [both, android, ios]
+        default: both
   push:
     tags: ['v[0-9]+.[0-9]+.[0-9]+']
 
@@ -9,6 +15,7 @@ permissions:
 
 jobs:
   android:
+    if: inputs.platform != 'ios'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -20,6 +27,13 @@ jobs:
           node-version: '24'
       - run: npm ci --ignore-scripts
       - run: npm run build
+      - name: Locate Android command line tools
+        run: |
+          tools="$ANDROID_HOME/cmdline-tools/latest/bin"
+          test -x "$tools/sdkmanager"
+          test -x "$tools/avdmanager"
+          echo "$tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: Compile and verify the app and instrumentation APKs
         run: |
           sdkmanager 'platforms;android-36' 'build-tools;36.0.0' 'emulator' 'system-images;android-36;default;x86_64'
@@ -34,7 +48,7 @@ jobs:
           "$ANDROID_HOME/emulator/emulator" -avd PDFReader36 -port 5588 -no-window -no-snapshot \
             -no-boot-anim -no-audio -gpu swiftshader -no-metrics > "$RUNNER_TEMP/emulator.log" 2>&1 &
           trap 'adb emu kill || true' EXIT
-          timeout 240 adb wait-for-device
+          timeout 240 adb wait-for-device || { tail -60 "$RUNNER_TEMP/emulator.log"; exit 1; }
           for n in {1..120}; do
             if adb shell getprop sys.boot_completed | grep -q 1; then break; fi
             sleep 2
@@ -54,6 +68,7 @@ jobs:
           retention-days: 7
 
   ios:
+    if: inputs.platform != 'android'
     runs-on: macos-15
     timeout-minutes: 35
     steps:
