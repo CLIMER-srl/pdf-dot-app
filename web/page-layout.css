@@ -1,0 +1,15 @@
+.readerPageLayout {
+  display: grid;
+  gap: .35rem;
+  padding: .5rem .75rem;
+  color: var(--main-color);
+  text-align: start;
+}
+.readerPageLayout select {
+  font: inherit;
+  padding: .35rem;
+  border: 1px solid currentColor;
+  border-radius: .25rem;
+  color: inherit;
+  background-color: var(--toolbar-bg-color);
+}

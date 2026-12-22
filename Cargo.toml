@@ -1,0 +1,13 @@
+[workspace]
+members = ["crates/render-probe", "crates/edit-probe", "crates/model-probe"]
+resolver = "3"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+publish = false
+
+[workspace.dependencies]
+lopdf = { version = "=0.48.0", default-features = false }
+

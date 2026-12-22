@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="it"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF Reader</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="viewer-compat.css"><link rel="stylesheet" href="fullscreen.css"><link rel="stylesheet" href="screenshot-area.css">
+<header><strong><span class="mark" aria-hidden="true">▤</span> PDF Reader</strong><nav><button id="manage" hidden>Organizza pagine</button><button class="primary" id="open">＋ Apri PDF</button></nav></header>
+<input id="files" type="file" accept=".pdf,application/pdf" multiple hidden>
+<div id="tabs" aria-label="Documenti aperti"></div>
+<main><section id="welcome"><span class="sheet" aria-hidden="true">PDF</span><h1>Apri un documento</h1><p>Trascina qui i tuoi PDF oppure selezionali dal dispositivo.</p><button id="choose" class="primary">Seleziona PDF</button></section><div id="frames"></div></main>
+<output id="message" aria-live="polite"></output>
+<dialog id="organizer">
+  <h2>Organizza pagine</h2>
+  <form id="export">
+    <label>Pagine, nell’ordine desiderato<input id="range" placeholder="Es. 3, 1-2, 3" required></label>
+    <p>Ometti una pagina per eliminarla o ripeti il numero per duplicarla.</p>
+    <label>Rotazione delle pagine selezionate<select id="angle"><option value="0">Originale</option><option>90</option><option>180</option><option>270</option></select></label>
+    <label>Aggiungi altri PDF in coda<input type="file" id="merge" accept=".pdf" multiple></label>
+    <label>Formato di esportazione<select id="exportFormat">
+      <option value="pdf">PDF unico</option>
+      <option value="zip">Dividi in più PDF (ZIP)</option>
+    </select></label>
+    <label id="partSizeLabel" hidden>Pagine per file<input id="partSize" type="number" min="1" step="1" value="1" required disabled></label>
+    <p id="organizerStatus" role="status"></p>
+    <footer><button type="button" id="cancel">Chiudi</button><button class="primary">Esporta copia</button></footer>
+  </form>
+</dialog>
+<script type="module" src="viewer-compat.js"></script>
+<script type="module" src="annotation-style.js"></script>
+<script type="module" src="app.js"></script>
+<script type="module" src="fullscreen.js"></script>
+<script type="module" src="screenshot-area.js"></script></html>

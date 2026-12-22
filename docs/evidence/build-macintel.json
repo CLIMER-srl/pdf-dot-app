@@ -1,0 +1,16 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--bin",
+    "render-probe",
+    "-p",
+    "render-probe",
+    "--target",
+    "x86_64-apple-darwin",
+    "--locked",
+    "--offline"
+  ],
+  "status": 101,
+  "target": "x86_64-apple-darwin"
+}

@@ -1,0 +1,5 @@
+@media screen {
+  :root[data-theme="dark"] .pdfViewer .page {
+    filter: invert(.9) hue-rotate(180deg);
+  }
+}

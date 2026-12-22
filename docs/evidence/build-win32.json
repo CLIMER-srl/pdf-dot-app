@@ -1,0 +1,16 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--bin",
+    "render-probe",
+    "-p",
+    "render-probe",
+    "--target",
+    "i686-pc-windows-msvc",
+    "--locked",
+    "--offline"
+  ],
+  "status": 0,
+  "target": "i686-pc-windows-msvc"
+}

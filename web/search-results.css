@@ -1,0 +1,23 @@
+#findbar > .searchPreviews {
+  box-sizing: border-box;
+  height: auto;
+  width: min(34rem, 86vw);
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  max-width: 100%;
+  background: var(--toolbar-bg-color);
+  box-shadow: 0 3px 8px #0003;
+  padding: .35rem .5rem;
+  color: var(--main-color);
+  text-align: start;
+}
+.searchPreviews[hidden], .searchPreviews button[hidden] { display: none; }
+.searchPreviews ol { max-height: min(38vh, 18rem); overflow: auto; margin: 0; padding: 0; list-style: none; }
+.searchPreviews button { font: inherit; color: inherit; cursor: pointer; background: transparent; border: 0; }
+.searchPreviews li button { width: 100%; padding: .45rem; display: grid; gap: .15rem; text-align: start; overflow-wrap: anywhere; }
+.searchPreviews li button:hover, .searchPreviews button[aria-current="true"] { background: var(--button-hover-color); }
+.searchPreviews mark { color: #242214; background: #ffe487; }
+.searchPreviews > div { display: flex; align-items: center; gap: .4rem; margin-top: .3rem; }
+.searchPreviews output { margin-inline-end: auto; }
+.searchPreviews button:disabled { opacity: .5; }

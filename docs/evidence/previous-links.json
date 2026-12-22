@@ -1,0 +1,161 @@
+[
+  {
+    "url": "https://github.com/Woffluon/BarePDF",
+    "http": 200,
+    "resolved": "https://github.com/Woffluon/BarePDF"
+  },
+  {
+    "url": "https://github.com/Woffluon/BarePDF/releases",
+    "http": 200,
+    "resolved": "https://github.com/Woffluon/BarePDF/releases"
+  },
+  {
+    "url": "https://github.com/Dethon/folio",
+    "http": 200,
+    "resolved": "https://github.com/Dethon/folio"
+  },
+  {
+    "url": "https://github.com/Dethon/folio/releases",
+    "http": 200,
+    "resolved": "https://github.com/Dethon/folio/releases"
+  },
+  {
+    "url": "https://github.com/storytold/pdfcraft",
+    "http": 200,
+    "resolved": "https://github.com/storytold/pdfcraft"
+  },
+  {
+    "url": "https://www.getartcraft.com/apps/pdfcraft",
+    "http": 200,
+    "resolved": "https://www.getartcraft.com/apps/pdfcraft"
+  },
+  {
+    "url": "https://github.com/scrambletoolsllc/prev",
+    "http": 200,
+    "resolved": "https://github.com/scrambletoolsllc/prev"
+  },
+  {
+    "url": "https://prev.run",
+    "http": 200,
+    "resolved": "https://prev.run"
+  },
+  {
+    "url": "https://github.com/LaurenzV/hayro",
+    "http": 200,
+    "resolved": "https://github.com/LaurenzV/hayro"
+  },
+  {
+    "url": "https://www.sumatrapdfreader.org/download-free-pdf-viewer",
+    "http": 200,
+    "resolved": "https://www.sumatrapdfreader.org/download-free-pdf-viewer"
+  },
+  {
+    "url": "https://okular.kde.org/",
+    "http": 200,
+    "resolved": "https://okular.kde.org/"
+  },
+  {
+    "url": "https://www.pdf-xchange.com/product/downloads",
+    "http": 200,
+    "resolved": "https://www.pdf-xchange.com/product/downloads"
+  },
+  {
+    "url": "https://community.adobe.com/questions-9/how-can-turn-off-the-ai-assistant-1294887/index3.html",
+    "http": 200,
+    "resolved": "https://community.adobe.com/questions-9/how-can-turn-off-the-ai-assistant-1294887/index3.html"
+  },
+  {
+    "url": "https://github.com/sumatrapdfreader/sumatrapdf",
+    "http": 200,
+    "resolved": "https://github.com/sumatrapdfreader/sumatrapdf"
+  },
+  {
+    "url": "https://github.com/ahrm/sioyek",
+    "http": 200,
+    "resolved": "https://github.com/ahrm/sioyek"
+  },
+  {
+    "url": "https://github.com/x3n-network/FolikPDF",
+    "http": 200,
+    "resolved": "https://github.com/x3n-network/FolikPDF"
+  },
+  {
+    "url": "https://github.com/FanFeast/anonpdf",
+    "http": 200,
+    "resolved": "https://github.com/FanFeast/anonpdf"
+  },
+  {
+    "url": "https://github.com/acc-studio/egpdf",
+    "http": 200,
+    "resolved": "https://github.com/acc-studio/egpdf"
+  },
+  {
+    "url": "https://github.com/theJamess/3dpdf-viewer",
+    "http": 200,
+    "resolved": "https://github.com/theJamess/3dpdf-viewer"
+  },
+  {
+    "url": "https://github.com/storytold/pdfcraft/blob/main/docs/gaps.md",
+    "http": 200,
+    "resolved": "https://github.com/storytold/pdfcraft/blob/main/docs/gaps.md"
+  },
+  {
+    "url": "https://github.com/storytold/pdfcraft/blob/main/docs/target-app-parity.md",
+    "http": 200,
+    "resolved": "https://github.com/storytold/pdfcraft/blob/main/docs/target-app-parity.md"
+  },
+  {
+    "url": "https://crates.io/crates/pdf_signer",
+    "error": "HTTP Error 404: Not Found"
+  },
+  {
+    "url": "https://github.com/fdimarh/rust_pdf_signing",
+    "http": 200,
+    "resolved": "https://github.com/fdimarh/rust_pdf_signing"
+  },
+  {
+    "url": "https://github.com/mvrhel/nanoPRC",
+    "http": 200,
+    "resolved": "https://github.com/CascadiaVoxel/nanoPRC"
+  },
+  {
+    "url": "https://github.com/pboutan/u3d",
+    "http": 200,
+    "resolved": "https://github.com/pboutan/u3d"
+  },
+  {
+    "url": "https://github.com/J-F-Liu/lopdf",
+    "http": 200,
+    "resolved": "https://github.com/J-F-Liu/lopdf"
+  },
+  {
+    "url": "https://github.com/gfx-rs/wgpu",
+    "http": 200,
+    "resolved": "https://github.com/gfx-rs/wgpu"
+  },
+  {
+    "url": "https://github.com/ajrcarey/pdfium-render",
+    "http": 200,
+    "resolved": "https://github.com/ajrcarey/pdfium-render"
+  },
+  {
+    "url": "https://developer.apple.com/account/",
+    "http": 200,
+    "resolved": "https://idmsa.apple.com/IDMSWebAuth/signin"
+  },
+  {
+    "url": "https://developer.apple.com/enroll/duns-lookup/",
+    "http": 200,
+    "resolved": "https://idmsa.apple.com/IDMSWebAuth/signin.html"
+  },
+  {
+    "url": "https://support.google.com/googleplay/android-developer/answer/14151465?hl=it",
+    "http": 200,
+    "resolved": "https://support.google.com/googleplay/android-developer/answer/14151465?hl=it"
+  },
+  {
+    "url": "https://play.google.com/console/",
+    "http": 200,
+    "resolved": "https://google.play/business/"
+  }
+]

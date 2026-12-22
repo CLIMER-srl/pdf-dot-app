@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=PDF Rendering Probe
+Exec=render-probe %f
+Terminal=true
+Icon=render-probe
+Categories=Graphics;Viewer;
+

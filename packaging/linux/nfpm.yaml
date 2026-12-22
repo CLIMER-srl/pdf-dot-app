@@ -1,0 +1,11 @@
+name: render-probe
+arch: amd64
+platform: linux
+version: 0.1.0
+maintainer: Local feasibility project
+description: Offline CPU raster probe for the project test fixture
+license: NOASSERTION
+contents:
+  - src: ./AppDir/usr/bin/render-probe
+    dst: /usr/bin/render-probe
+

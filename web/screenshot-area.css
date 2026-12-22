@@ -1,0 +1,7 @@
+#shotLayer{position:fixed;z-index:20;cursor:crosshair;overflow:hidden;touch-action:none;outline:none}
+#shotLayer[hidden],#shotRect[hidden],#shotBar[hidden]{display:none}
+#shotLayer:focus-visible{box-shadow:inset 0 0 0 3px #dc8c26}
+#shotRect{position:absolute;outline:2px dashed #dc8c26;box-shadow:0 0 0 100vmax rgb(0 0 0/.3);pointer-events:none}
+#shotBar{position:fixed;z-index:21;left:50%;bottom:16px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;max-width:94vw;padding:.45rem .6rem;background:white;border:1px solid #ccd7d3;border-radius:9px;box-shadow:0 6px 24px rgb(0 0 0/.18)}
+#shotSize{min-width:13ch;font-variant-numeric:tabular-nums;font-weight:bold}
+[data-theme=dark] #shotBar{background:#24352f;border-color:#50665b;color:#e8efeb}

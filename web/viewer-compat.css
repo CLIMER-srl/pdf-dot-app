@@ -1,0 +1,5 @@
+/* Le schede inattive restano impaginate ma invisibili. Con display:none Firefox scarta
+   l'impaginazione del documento nell'iframe: si perde lo scorrimento e PDF.js, se sta
+   ancora disegnando il livello di testo, genera NS_ERROR_FAILURE misurando il testo. */
+#frames{position:relative}
+#frames>iframe[hidden]{display:block!important;visibility:hidden;position:absolute;inset:0;width:100%;height:100%;pointer-events:none}

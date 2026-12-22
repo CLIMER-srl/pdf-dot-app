@@ -1,0 +1,16 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--bin",
+    "render-probe",
+    "-p",
+    "render-probe",
+    "--target",
+    "aarch64-pc-windows-msvc",
+    "--locked",
+    "--offline"
+  ],
+  "status": 101,
+  "target": "aarch64-pc-windows-msvc"
+}

@@ -1,0 +1,16 @@
+{
+  "command": [
+    "cargo",
+    "rustc",
+    "--lib",
+    "--crate-type=staticlib",
+    "-p",
+    "render-probe",
+    "--target",
+    "aarch64-apple-ios",
+    "--locked",
+    "--offline"
+  ],
+  "status": 0,
+  "target": "aarch64-apple-ios"
+}

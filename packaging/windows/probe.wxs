@@ -1,0 +1,18 @@
+<?xml version="1.0"?>
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="PDF Rendering Probe" Language="1033" Version="0.1.0" Manufacturer="Local feasibility project" UpgradeCode="65586a8b-14a4-4a14-88e0-f3a609e391a0">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser" Platform="x64"/>
+    <MediaTemplate EmbedCab="yes"/>
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder"><Directory Id="INSTALLDIR" Name="PDF Rendering Probe">
+        <Component Id="Renderer" Guid="18e54bae-fc13-408f-a9ad-92234bc0aaaf" Win64="yes">
+          <File Id="Exe" Source="$(var.ProbeExe)" KeyPath="yes"/>
+        </Component>
+        <Component Id="Fixture" Guid="edcf698f-e2f0-4093-8ffc-8b7b958d5b33" Win64="yes">
+          <File Id="Pdf" Source="$(var.ProbePdf)" KeyPath="yes"/>
+        </Component>
+      </Directory></Directory>
+    </Directory>
+    <Feature Id="Probe" Title="CPU rendering probe" Level="1"><ComponentRef Id="Renderer"/><ComponentRef Id="Fixture"/></Feature>
+  </Product>
+</Wix>

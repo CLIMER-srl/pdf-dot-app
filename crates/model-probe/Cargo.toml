@@ -1,0 +1,11 @@
+[package]
+name = "model-probe"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+lopdf.workspace = true
+prc = "=0.3.0"
+u3d = "=0.1.0"

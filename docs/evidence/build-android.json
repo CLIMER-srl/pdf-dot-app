@@ -1,0 +1,16 @@
+{
+  "command": [
+    "cargo",
+    "rustc",
+    "--lib",
+    "--crate-type=cdylib",
+    "-p",
+    "render-probe",
+    "--target",
+    "aarch64-linux-android",
+    "--locked",
+    "--offline"
+  ],
+  "status": 0,
+  "target": "aarch64-linux-android"
+}

@@ -1,0 +1,3 @@
+/* Caricato nel visualizzatore PDF.js durante la lettura a schermo intero. */
+.toolbar,#toolbarContainer,#editorUndoBar,#findbar,#secondaryToolbar{display:none!important}
+#viewerContainer{inset:0!important}

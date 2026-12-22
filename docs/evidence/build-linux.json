@@ -1,0 +1,16 @@
+{
+  "command": [
+    "cargo",
+    "build",
+    "--bin",
+    "render-probe",
+    "-p",
+    "render-probe",
+    "--target",
+    "x86_64-unknown-linux-musl",
+    "--locked",
+    "--offline"
+  ],
+  "status": 0,
+  "target": "x86_64-unknown-linux-musl"
+}

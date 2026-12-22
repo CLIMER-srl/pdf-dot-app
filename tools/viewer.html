@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Decoded mesh preview</title>
+<meta name="viewport" content="width=device-width, initial-scale=1"><style>
+body{background:#18242e;color:#eef6fa;font:16px system-ui;margin:1.5em}canvas{background:#101820;border:1px solid #6c8494;max-width:100%;touch-action:none}button{padding:.5em 1em}
+</style><h1>Decoded mesh preview</h1><p id="stats"></p><canvas width="720" height="480" aria-label="Model preview" tabindex="0"></canvas>
+<p>Drag or use arrow keys to orbit. Scroll to zoom.</p><button id="reset">Reset view</button>
+<script>
+const {vertices,faces}=MESH_DATA;
+const canvas=document.querySelector('canvas'), ctx=canvas.getContext('2d');
+const bounds=[0,1,2].map(k=>vertices.reduce(([lo,hi],p)=>[Math.min(lo,p[k]),Math.max(hi,p[k])],[Infinity,-Infinity]));
+const center=bounds.map(([lo,hi])=>(lo+hi)/2), size=Math.max(...bounds.map(([lo,hi])=>hi-lo),1e-8);
+let yaw=.35,pitch=.3,zoom=1,last=null;
+function draw(){
+ const pts=vertices.map(v=>{const [x,y,z]=v.map((q,i)=>(q-center[i])/size);
+ const xx=x*Math.cos(yaw)+z*Math.sin(yaw), zz=z*Math.cos(yaw)-x*Math.sin(yaw);
+ return [360+xx*320*zoom,240-(y*Math.cos(pitch)-zz*Math.sin(pitch))*320*zoom,y*Math.sin(pitch)+zz*Math.cos(pitch)]});
+ ctx.clearRect(0,0,720,480);
+ const depth=f=>pts[f[0]][2]+pts[f[1]][2]+pts[f[2]][2];
+ for(const f of [...faces].sort((a,b)=>depth(a)-depth(b))){
+ const [a,b,c]=f.map(i=>pts[i]); ctx.beginPath();ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.lineTo(c[0],c[1]);ctx.closePath();
+ ctx.fillStyle='#78b5c5';ctx.fill();ctx.strokeStyle='#294c59';ctx.stroke();}
+}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);last=[e.clientX,e.clientY]};
+canvas.onpointermove=e=>{if(last){yaw+=(e.clientX-last[0])/100;pitch+=(e.clientY-last[1])/100;last=[e.clientX,e.clientY];draw()}};
+canvas.onpointerup=canvas.onpointercancel=()=>last=null;
+canvas.onkeydown=e=>{const delta={ArrowLeft:[-.2,0],ArrowRight:[.2,0],ArrowUp:[0,.2],ArrowDown:[0,-.2]}[e.key];if(delta){e.preventDefault();yaw+=delta[0];pitch+=delta[1];draw()}};
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.2,Math.min(5,zoom*Math.exp(-e.deltaY*.001)));draw()};
+document.querySelector('#reset').onclick=()=>{yaw=.35;pitch=.3;zoom=1;draw()};
+document.querySelector('#stats').textContent=vertices.length+' vertices · '+faces.length+' triangles · local part coordinates';
+draw();
+if(location.hash==='#selftest'){
+ const pixels=()=>canvas.toDataURL();const before=pixels();
+ canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight'}));
+ const rotated=pixels();document.querySelector('#reset').click();
+ document.title=before!==rotated && pixels()===before?'Orbit test passed':'Orbit test failed';
+}
+</script></html>

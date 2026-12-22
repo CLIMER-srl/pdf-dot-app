@@ -1,0 +1,37 @@
+[
+  {
+    "file": "render-probe-x64.msi",
+    "bytes": 3018752,
+    "sha256": "a07c28cfd0071985c073bf14df4a589b09b5b1a66551fde938a35ea8ce0d8cf2"
+  },
+  {
+    "file": "render-probe-portable-x64.zip",
+    "bytes": 3069737,
+    "sha256": "a845b8124af362fcba88ab64a35f22e447a5ced7c0f1eb5ddffb4d90eedd8b8f"
+  },
+  {
+    "file": "render-probe-x86_64.AppImage",
+    "bytes": 8489464,
+    "sha256": "c85a8b5d435b03abafd8bdf4eaaf8c52533f8d46a645fc0365e3046f3f4a8e3e"
+  },
+  {
+    "file": "render-probe_0.1.0_amd64.deb",
+    "bytes": 9313296,
+    "sha256": "d2764430881d851891c2f124d10c80646bf8d83f82d1b5c587173975815ee857"
+  },
+  {
+    "file": "render-probe-0.1.0-1.x86_64.rpm",
+    "bytes": 9468934,
+    "sha256": "d6473222ae711a94afd161c5ab67e3d1a6462937dfefdeb9d0e694ff5b4951af"
+  },
+  {
+    "file": "render-probe.apk",
+    "bytes": 24506843,
+    "sha256": "def81d9847290b7993047875c96b7e7b768999b23f7e78829283fa3e89da11c6"
+  },
+  {
+    "file": "render-probe.aab",
+    "bytes": 6176742,
+    "sha256": "ced10eab5de6d63d63875f1588e75567769602440612b4fa2fe38faadf1c71f4"
+  }
+]

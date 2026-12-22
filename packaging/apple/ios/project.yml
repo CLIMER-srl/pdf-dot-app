@@ -1,0 +1,15 @@
+name: PDFProbe
+targets:
+  PDFProbe:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources: [Probe.swift]
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: org.example.pdfprobe
+      SWIFT_VERSION: "5.0"
+      GENERATE_INFOPLIST_FILE: YES
+      INFOPLIST_KEY_UILaunchScreen_Generation: YES
+      SWIFT_OBJC_BRIDGING_HEADER: Bridge.h
+      OTHER_LDFLAGS: ["$(inherited)", "$(SRCROOT)/../../../target/aarch64-apple-ios/release/librender_probe.a"]
+

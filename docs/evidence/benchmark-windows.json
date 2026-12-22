@@ -1,0 +1,120 @@
+{
+  "platform": "Windows-10-10.0.19045-SP0",
+  "cpu": "Intel64 Family 6 Model 94 Stepping 3, GenuineIntel",
+  "logical_cpus": 8,
+  "system_ram_gib": 31.9,
+  "executable_bytes": 6721024,
+  "fixture": "control.pdf, 320x240, one CPU raster; process per run; OS cache uncontrolled; no window",
+  "p50": {
+    "ready_ms": 13.6314,
+    "raster_ms": 16.12055,
+    "resident_mib": 5.4453125
+  },
+  "p95": {
+    "ready_ms": 22.0502,
+    "raster_ms": 24.436,
+    "resident_mib": 5.45703125
+  },
+  "samples": [
+    {
+      "ready_ms": 22.2242,
+      "raster_ms": 24.6774,
+      "resident_mib": 5.44921875
+    },
+    {
+      "ready_ms": 18.4217,
+      "raster_ms": 20.8961,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 19.4125,
+      "raster_ms": 21.8491,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 14.9846,
+      "raster_ms": 17.7251,
+      "resident_mib": 5.44921875
+    },
+    {
+      "ready_ms": 22.0502,
+      "raster_ms": 24.436,
+      "resident_mib": 5.44921875
+    },
+    {
+      "ready_ms": 13.5452,
+      "raster_ms": 16.0505,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 12.9934,
+      "raster_ms": 15.4851,
+      "resident_mib": 5.44921875
+    },
+    {
+      "ready_ms": 15.2576,
+      "raster_ms": 17.7564,
+      "resident_mib": 5.453125
+    },
+    {
+      "ready_ms": 12.1769,
+      "raster_ms": 14.4631,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 14.0758,
+      "raster_ms": 16.5697,
+      "resident_mib": 5.46484375
+    },
+    {
+      "ready_ms": 11.778,
+      "raster_ms": 14.1701,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 12.8031,
+      "raster_ms": 15.2454,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 12.7749,
+      "raster_ms": 15.2775,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 13.1888,
+      "raster_ms": 15.7215,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 13.7176,
+      "raster_ms": 16.1906,
+      "resident_mib": 5.44140625
+    },
+    {
+      "ready_ms": 19.8004,
+      "raster_ms": 22.4941,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 13.0555,
+      "raster_ms": 15.6359,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 12.4996,
+      "raster_ms": 14.9912,
+      "resident_mib": 5.45703125
+    },
+    {
+      "ready_ms": 15.0132,
+      "raster_ms": 17.4757,
+      "resident_mib": 5.4453125
+    },
+    {
+      "ready_ms": 13.2221,
+      "raster_ms": 15.6611,
+      "resident_mib": 5.44921875
+    }
+  ]
+}

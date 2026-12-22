@@ -1,0 +1,13 @@
+node_modules/
+.npm-cache/
+.electron-cache/
+.browsers/
+release/
+dist/
+
+# Rust feasibility probes and local test credentials
+/target/
+/lab/
+/outputs/
+__pycache__/
+*.pyc
