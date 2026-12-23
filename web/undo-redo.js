@@ -12,19 +12,24 @@ import { t } from './language.js';
 // - lascia al browser le scorciatoie mentre si scrive in una nota o in un campo: lì
 //   annullano la digitazione, non le annotazioni;
 // - tiene una copia della pila dei comandi (History) per poter raggruppare più comandi in
-//   un solo passo: free-text.js la usa per corpo e nuovi a capo (group).
+//   un solo passo: una modifica a più annotazioni selezionate, oppure corpo e nuovi a capo
+//   in free-text.js (group);
+// - fonde le modifiche consecutive solo se riguardano le stesse annotazioni e non c'è un
+//   ramo da ripristinare: PDF.js guarda solo il tipo di comando.
 // Ogni scheda ha il proprio visualizzatore e quindi la propria cronologia.
 //
 // Agganci a PDF.js 6.5: l'evento «annotationeditoruimanager», i metodi pubblici di
-// AnnotationEditorUIManager addCommands, undo, redo, cleanUndoStack, commitOrRemove,
-// getMode, isEditorHandlingKeyboard, e l'evento «editingstateschanged».
+// AnnotationEditorUIManager addCommands, undo, redo, cleanUndoStack, updateParams,
+// registerEditorTypes, commitOrRemove, getMode, isEditorHandlingKeyboard, il metodo
+// addCommands di AnnotationEditor e l'evento «editingstateschanged».
 
 const FRAME_STYLE = typeof document === 'undefined' ? '' : new URL('undo-redo-frame.css', import.meta.url).href;
 const PATCHED = Symbol('history');
 const NONE = 0; // AnnotationEditorType.NONE
+const CREATE = 2; // AnnotationEditorParamsType.CREATE
 
 // Copia della pila di CommandManager (PDF.js 6.5): stesse regole di add, undo, redo e
-// cleanType. Conserva per ogni passo il tipo e le funzioni che lo rifanno e lo annullano davvero.
+// cleanType. Conserva per ogni passo il tipo e i comandi che lo compongono (steps, vedi push).
 export class History {
   constructor(max = 128) {
     this.list = [];
@@ -35,9 +40,9 @@ export class History {
   get top() { return this.position === -1 ? null : this.list[this.position]; }
   get canUndo() { return this.position !== -1; }
   get canRedo() { return this.position < this.list.length - 1; }
-  add({ cmd, undo, type = NaN, overwriteIfSameType = false, keepUndo = false }) {
+  add({ cmd, undo, type = NaN, overwriteIfSameType = false, keepUndo = false, steps }) {
     if (this.locked) return;
-    const entry = { cmd, undo, type };
+    const entry = { cmd, undo, type, steps };
     if (this.position === -1) {
       this.list = [entry];
       this.position = 0;
@@ -73,36 +78,46 @@ export class History {
 
 const histories = new WeakMap();
 
+// Aggiunge un passo formato da uno o più comandi già eseguiti, ognuno con la sua annotazione
+// (editor). Si fonde con il passo corrente (overwriteIfSameType, come i passi del cursore del
+// corpo) solo se riguarda le stesse annotazioni e non c'è niente da ripristinare: PDF.js
+// fonderebbe anche annotazioni diverse, perdendo l'annullamento della seconda, e lascerebbe
+// il vecchio ramo a Ctrl+Y. La pila vera riceve la decisione già presa: resta uguale alla copia.
+function push(uiManager, history, commands) {
+  const [{ type = NaN, overwriteIfSameType }] = commands, top = history.top;
+  const [now, last] = [commands, top?.steps ?? []].map(list => new Set(list.map(step => step.editor)));
+  const merge = !!overwriteIfSameType && !history.canRedo && top?.type === type
+    && now.size === last.size && [...now].every(editor => last.has(editor));
+  const steps = merge ? [...top.steps] : [];
+  for (const command of commands) {
+    // Stessa proprietà della stessa annotazione: basta l'ultimo valore, e l'annullamento del primo.
+    const i = command.keepUndo ? steps.findLastIndex(step => step.editor === command.editor) : -1;
+    if (i >= 0 && steps[i].type === command.type) steps[i] = { ...command, undo: steps[i].undo };
+    else steps.push(command);
+  }
+  const entry = {
+    cmd: () => { for (const step of steps) step.cmd(); },
+    undo: () => { for (const step of [...steps].reverse()) step.undo(); },
+    post: () => { for (const step of steps) step.post?.(); },
+    mustExec: false,
+    type,
+    overwriteIfSameType: merge,
+    steps,
+  };
+  uiManager.addCommands(entry);
+}
+
 // Esegue run() e registra i comandi che aggiunge come un solo passo della cronologia.
-// I comandi si eseguono subito come farebbe PDF.js. Se il primo si fonde con il passo
-// precedente (stesso tipo, overwriteIfSameType, come i passi del cursore del corpo), il passo
-// fuso rifà anche quello precedente e, con keepUndo, annulla fino all'inizio della serie:
-// PDF.js invece terrebbe solo l'ultimo comando e perderebbe le righe cambiate prima.
+// I comandi si eseguono subito, come farebbe PDF.js.
 export function group(uiManager, run) {
   const history = histories.get(uiManager);
   if (!history || history.taken) return run();
   const taken = history.taken = [];
   try { run(); }
-  finally { history.taken = null; }
-  if (!taken.length) return;
-  const [first] = taken;
-  const type = first.type ?? NaN;
-  const top = first.overwriteIfSameType && history.top?.type === type ? history.top : null;
-  if (taken.length === 1 && !top) {
-    uiManager.addCommands({ ...first, mustExec: false });
-    return;
+  finally {
+    history.taken = null;
+    if (taken.length) push(uiManager, history, taken);
   }
-  const cmds = [...(top ? [top.cmd] : []), ...taken.map(command => command.cmd)];
-  const undos = taken.map((command, i) => i === 0 && top && first.keepUndo ? top.undo : command.undo).reverse();
-  uiManager.addCommands({
-    cmd: () => { for (const cmd of cmds) cmd(); },
-    undo: () => { for (const undo of undos) undo(); },
-    post: () => { for (const command of taken) command.post?.(); },
-    mustExec: false,
-    type,
-    overwriteIfSameType: first.overwriteIfSameType,
-    keepUndo: false,
-  });
 }
 
 // La copia della pila segue la vera: i metodi si sostituiscono sul prototipo, perché le
@@ -110,16 +125,23 @@ export function group(uiManager, run) {
 function patch(proto) {
   if (proto[PATCHED]) return;
   proto[PATCHED] = true;
-  const { addCommands, undo, redo, cleanUndoStack } = proto;
+  const { addCommands, undo, redo, cleanUndoStack, updateParams } = proto;
   proto.addCommands = function (params) {
     const history = histories.get(this);
-    if (history?.taken) {
-      if (params.mustExec) params.cmd();
-      history.taken.push(params);
+    // Passo già formato da push(), oppure comando che PDF.js ignora durante annulla e ripristina.
+    if (!history || history.locked || params.steps) {
+      addCommands.call(this, params);
+      history?.add(params);
       return;
     }
-    addCommands.call(this, params);
-    history?.add(params);
+    if (params.mustExec) params.cmd();
+    if (history.taken) history.taken.push(params);
+    else push(this, history, [params]);
+  };
+  // Una modifica a più annotazioni selezionate è un solo passo.
+  proto.updateParams = function (type, value) {
+    if (type === CREATE) return updateParams.call(this, type, value);
+    group(this, () => updateParams.call(this, type, value));
   };
   const locked = (method, step) => function (...args) {
     const history = histories.get(this);
@@ -138,6 +160,17 @@ function patch(proto) {
     cleanUndoStack.call(this, type);
     histories.get(this)?.clean(type);
   };
+}
+
+// Ogni comando porta con sé la propria annotazione (vedi push). Le classi degli editor
+// ereditano addCommands da AnnotationEditor, che PDF.js non esporta.
+function patchEditors(types) {
+  let proto = [...types][0]?.prototype;
+  while (proto && !Object.hasOwn(proto, 'addCommands')) proto = Object.getPrototypeOf(proto);
+  if (!proto || proto[PATCHED]) return;
+  proto[PATCHED] = true;
+  const { addCommands } = proto;
+  proto.addCommands = function (params) { return addCommands.call(this, { ...params, editor: this }); };
 }
 
 // Il fuoco è in un campo o in una nota: le scorciatoie restano del browser.
@@ -250,6 +283,11 @@ async function attach(view) {
   app.eventBus.on('annotationeditoruimanager', ({ uiManager: manager }) => {
     patch(Object.getPrototypeOf(manager));
     histories.set(manager, new History());
+    const register = manager.registerEditorTypes;
+    manager.registerEditorTypes = function (types) {
+      patchEditors(types);
+      return register.call(this, types);
+    };
     uiManager = manager;
     refresh(false, false);
   });

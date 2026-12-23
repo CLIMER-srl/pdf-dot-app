@@ -6,28 +6,31 @@ import subprocess
 import sys
 
 
-def select_device(devices, family):
+def select_device(devices, family, sdk):
+    # The runner keeps simulators for several Xcode versions. The selected
+    # Xcode cannot test on an iOS release newer than its own SDK.
+    newest = int(sdk.split(".")[0])
     candidates = []
     for runtime, entries in devices.items():
         _, separator, version = runtime.partition(".iOS-")
         if not separator or not all(n.isdigit() for n in version.split("-")):
             continue
         parts = tuple(map(int, version.split("-")))
-        if parts[0] < 17:
+        if not 17 <= parts[0] <= newest:
             continue
         for device in entries:
             if device.get("isAvailable", True) and device["name"].startswith(family):
                 candidates.append((parts, device["name"], device["udid"]))
     if not candidates:
-        raise RuntimeError(f"No available {family} simulator with iOS 17 or newer")
+        raise RuntimeError(f"No available {family} simulator from iOS 17 to iOS {newest}")
     return max(candidates)
 
 
-def run(devices, results):
+def run(devices, results, sdk):
     failed = []
     for family in ("iPhone", "iPad"):
         try:
-            version, name, udid = select_device(devices, family)
+            version, name, udid = select_device(devices, family, sdk)
             print(f"Testing {name} on iOS {'.'.join(map(str, version))}", flush=True)
             subprocess.run([
                 "xcodebuild", "-project", "PDFReader.xcodeproj", "-scheme", "PDFReader",
@@ -42,4 +45,5 @@ def run(devices, results):
 
 if __name__ == "__main__":
     inventory = subprocess.check_output(["xcrun", "simctl", "list", "devices", "available", "-j"])
-    sys.exit(run(json.loads(inventory)["devices"], Path(os.environ["RUNNER_TEMP"])))
+    sdk = subprocess.check_output(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-version"], text=True)
+    sys.exit(run(json.loads(inventory)["devices"], Path(os.environ["RUNNER_TEMP"]), sdk))

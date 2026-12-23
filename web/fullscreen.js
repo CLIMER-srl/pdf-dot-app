@@ -48,6 +48,9 @@ function systemFullscreen() {
   const enabled = document.fullscreenEnabled ?? document.webkitFullscreenEnabled ?? false;
   return request && enabled ? request : null;
 }
+async function leaveFullscreen() {
+  try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {}
+}
 const frames = () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 // Dopo un cambio di dimensioni PDF.js ricalcola il layout: attende che si assesti.
 async function settle(app) {
@@ -108,7 +111,10 @@ export async function enter() {
   app.eventBus.on('pagechanging', current.onPage);
   const request = systemFullscreen();
   if (request) {
-    try { await request.call(root); current.system = !!fullscreenElement(); } catch {}
+    // Alcuni ambienti (Electron senza permesso) non rispondono mai: dopo un secondo si legge
+    // nella finestra. Una risposta tardiva è gestita da «fullscreenchange».
+    try { await Promise.race([request.call(root), new Promise(resolve => setTimeout(resolve, 1000))]); } catch {}
+    current.system = !!fullscreenElement();
   }
   if (state !== current) return;
   root.classList.toggle('reading-window', !current.system);
@@ -136,9 +142,7 @@ export async function exit() {
   bar.hidden = true;
   sync();
   (toggle.hidden ? document.getElementById('open') : toggle).focus();
-  if (fullscreenElement()) {
-    try { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch {}
-  }
+  if (fullscreenElement()) await leaveFullscreen();
   if (current.sidebar) app.viewsManager?.open?.();
   if (hash) {
     await settle(app);
@@ -156,7 +160,15 @@ function sync() {
 
 toggle.onclick = () => enter();
 for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
-  document.addEventListener(type, () => { if (state?.system && !fullscreenElement()) exit(); });
+  document.addEventListener(type, () => {
+    if (!fullscreenElement()) { if (state?.system) exit(); }
+    // Un altro elemento, per esempio la presentazione di PDF.js, non riguarda la lettura.
+    else if (fullscreenElement() !== root) return;
+    // Concesso in ritardo: durante la lettura prende il posto della modalità nella finestra,
+    // dopo l'uscita va chiuso.
+    else if (state) { state.system = true; root.classList.remove('reading-window'); }
+    else leaveFullscreen();
+  });
 }
 new MutationObserver(sync).observe(document.getElementById('frames'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 sync();

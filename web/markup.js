@@ -26,8 +26,10 @@ export const KINDS = {
   strikeout: { subtype: 'StrikeOut', get label() { return t('Barra', 'Strike through'); }, color: '#d42a2a', at: 0.5 },
 };
 const THICKNESS = 0.075; // spessore del segmento, frazione dell'altezza della riga
-// Autore provvisorio (/T) che contrassegna l'annotazione per il salvataggio; viene tolto.
-export const tag = kind => `PDFReader:${KINDS[kind].subtype}`;
+// Contrassegno per il salvataggio: otto numeri in più in fondo a /QuadPoints, poi tolti. In un
+// PDF cifrato le stringhe (come l'autore /T) non si riconoscono, i numeri sì.
+const NUMBER = -790416257;
+export const tag = kind => [NUMBER, Object.keys(KINDS).indexOf(kind), 0, 0, 0, 0, 0, 0];
 
 // Segmento di una riga di testo. box: riquadro normalizzato della pagina non ruotata
 // (y verso il basso), angle: verso del testo nella pagina (gradi in senso orario).
@@ -55,29 +57,30 @@ export function quadPoints(boxes, [pageX, pageY], [pageWidth, pageHeight]) {
   return quads;
 }
 
-// Nel PDF salvato da PDF.js (aggiornamento incrementale, dizionari in chiaro) il sottotipo
+// Nel PDF salvato da PDF.js (aggiornamento incrementale, nomi e numeri in chiaro) il sottotipo
 // delle annotazioni contrassegnate diventa Underline o StrikeOut e il contrassegno sparisce.
 // «Highlight», «Underline» e «StrikeOut» hanno la stessa lunghezza: le posizioni nella
 // tabella xref restano valide.
 export function retype(bytes) {
   const text = new TextDecoder('latin1').decode(bytes);
-  if (!text.includes('(PDFReader:')) return bytes;
+  if (!text.includes(` ${NUMBER} `)) return bytes;
   const out = new Uint8Array(bytes);
   const write = (at, value) => { for (let i = 0; i < value.length; i++) out[at + i] = value.charCodeAt(i); };
   for (const kind of Object.keys(KINDS)) {
-    const marker = ` /T (${tag(kind)})`;
+    const marker = ` ${tag(kind).join(' ')}]`;
     for (let at = text.indexOf(marker); at !== -1; at = text.indexOf(marker, at + 1)) {
       const start = text.lastIndexOf(' obj', at);
       const subtype = text.lastIndexOf('/Subtype /Highlight', at);
       if (subtype === -1 || subtype < start || text.slice(subtype, at).includes('endobj')) continue;
       write(subtype + '/Subtype /'.length, KINDS[kind].subtype);
-      write(at, ' '.repeat(marker.length));
+      write(at, ' '.repeat(marker.length - 1));
     }
   }
   return out;
 }
 
-const textLayerOf = node => (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.textLayer');
+const within = (node, selector) => (node?.nodeType === 1 ? node : node?.parentElement)?.closest(selector);
+const textLayerOf = node => within(node, '.textLayer');
 
 // Riquadri della selezione, uno per pezzo di riga, con il verso del testo di ciascuno.
 // Stesso sistema di coordinate di uiManager.getSelectionBoxes (pagina non ruotata).
@@ -136,8 +139,7 @@ function patchEditor(HighlightEditor) {
     const [x1, y1, x2, y2] = data.rect;
     const xs = quads.filter((_, i) => i % 2 === 0), ys = quads.filter((_, i) => i % 2 === 1);
     data.rect = [Math.min(x1, ...xs), Math.min(y1, ...ys), Math.max(x2, ...xs), Math.max(y2, ...ys)];
-    data.quadPoints = quads;
-    data.user = tag(mark.kind);
+    data.quadPoints = [...quads, ...tag(mark.kind)];
     return data;
   };
 }
@@ -211,6 +213,7 @@ async function attach(view) {
 
   // Barra del visualizzatore: due pulsanti dopo l'evidenziatore.
   const tools = {};
+  const title = kind => KINDS[kind].label + t(' il testo selezionato', ' selected text');
   const host = doc.getElementById('editorHighlight');
   if (host && !doc.getElementById('editorUnderline')) {
     for (const [kind, id] of [['underline', 'editorUnderline'], ['strikeout', 'editorStrikeOut']]) {
@@ -219,7 +222,7 @@ async function attach(view) {
       b.type = 'button';
       b.className = 'toolbarButton';
       b.disabled = true;
-      b.title = KINDS[kind].label + t(' il testo selezionato', ' selected text');
+      b.title = title(kind);
       const text = doc.createElement('span');
       text.textContent = KINDS[kind].label;
       b.append(text);
@@ -236,7 +239,15 @@ async function attach(view) {
   }
   const refresh = () => {
     const ready = !!state.uiManager && !!selectionLines(doc);
-    for (const b of Object.values(tools)) b.disabled = !ready;
+    // PDF.js lega ogni annotazione a una pagina: con una selezione su più pagine il pulsante
+    // resta spento e lo spiega.
+    const { anchorNode, focusNode } = doc.getSelection() || {};
+    const [from, to] = [anchorNode, focusNode].map(node => within(node, '.page'));
+    const across = !ready && from && to && from !== to;
+    for (const [kind, b] of Object.entries(tools)) {
+      b.disabled = !ready;
+      b.title = across ? t('Seleziona il testo di una pagina alla volta: la selezione ne comprende più di una', 'Select text on one page at a time. The selection covers more than one.') : title(kind);
+    }
   };
   doc.addEventListener('selectionchange', refresh);
 

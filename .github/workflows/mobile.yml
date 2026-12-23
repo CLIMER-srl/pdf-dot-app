@@ -97,6 +97,7 @@ jobs:
       - name: Test the reader on iPhone and iPad
         working-directory: packaging/apple/ios/reader
         run: |
+          python3 "$GITHUB_WORKSPACE/tests/test_ios_devices.py"
           xcodegen generate
           python3 "$GITHUB_WORKSPACE/scripts/test-ios.py"
       - name: Keep both XCTest reports including failures

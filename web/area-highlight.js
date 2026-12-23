@@ -22,7 +22,7 @@ import { t } from './language.js';
 // Gli altri tasti (F6, zoom, rotazione) restano a PDF.js e al lettore; se il focus esce dal
 // rettangolo la proposta si annulla.
 //
-// Agganci a PDF.js 6.5: eventi «annotationeditoruimanager», «switchannotationeditormode»; uiManager.getMode, switchToMode, currentLayer;
+// Agganci a PDF.js 6.5: eventi «annotationeditoruimanager», «switchannotationeditormode»; uiManager.getMode, currentLayer, «annotationeditormodechanged», «showannotationeditorui»;
 // AnnotationEditorLayer.createAndAddNewEditor con il parametro boxes; pdfViewer.getPageView
 // (viewport.convertToPdfPoint, viewport.viewBox).
 
@@ -116,16 +116,12 @@ async function attach(view) {
   area.tabIndex = -1;
   // «application»: i lettori di schermo lasciano le frecce al rettangolo.
   area.setAttribute('role', 'application');
-  area.setAttribute('aria-roledescription', t('area da evidenziare', 'area to highlight'));
-  area.setAttribute('aria-label', t('Area da evidenziare', 'Area to highlight'));
   area.setAttribute('aria-describedby', 'areaHighlightHelp');
   const help = doc.createElement('div');
   help.id = 'areaHighlightHint';
   help.hidden = true;
   const instructions = doc.createElement('p');
   instructions.id = 'areaHighlightHelp';
-  instructions.textContent = t('Frecce: sposta · Maiusc+frecce: ridimensiona · Alt: passi di 1 punto · Invio: evidenzia · Esc: annulla',
-    'Arrows: move · Shift+arrows: resize · Alt: 1-point steps · Enter: highlight · Esc: cancel');
   const status = doc.createElement('p');
   status.id = 'areaHighlightStatus';
   status.setAttribute('role', 'status');
@@ -162,7 +158,7 @@ async function attach(view) {
     area.dataset.rect = keyboard.rect.map(v => v.toFixed(2)).join(',');
   };
   let drawRequest = 0;
-  const redraw = () => { if (keyboard && !drawRequest) drawRequest = view.requestAnimationFrame(() => { drawRequest = 0; draw(); }); };
+  const redraw = () => { if ((keyboard || gesture) && !drawRequest) drawRequest = view.requestAnimationFrame(() => { drawRequest = 0; draw(); drawDraft(); }); };
   for (const name of ['scalechanging', 'rotationchanging', 'pagerendered', 'updateviewarea']) app.eventBus.on(name, redraw);
   view.addEventListener('resize', redraw);
 
@@ -177,6 +173,11 @@ async function attach(view) {
       Math.min(box.right, ox + div.clientWidth) - ox, Math.min(box.bottom, oy + div.clientHeight) - oy].map(v => v * k);
     if (visible[2] <= visible[0] || visible[3] <= visible[1]) return false;
     keyboard = { pageIndex, rect: toPoints(pageView.viewport, startRect(visible, MIN_SIZE * pageView.viewport.scale)) };
+    // Testi scelti ora, come lo stato: la lingua può cambiare con il PDF già aperto.
+    area.setAttribute('aria-roledescription', t('area da evidenziare', 'area to highlight'));
+    area.setAttribute('aria-label', t('Area da evidenziare', 'Area to highlight'));
+    instructions.textContent = t('Frecce: sposta · Maiusc+frecce: ridimensiona · Alt: passi di 1 punto · Invio: evidenzia · Esc: annulla',
+      'Arrows: move · Shift+arrows: resize · Alt: 1-point steps · Enter: highlight · Esc: cancel');
     status.textContent = '';
     help.hidden = false;
     container.append(area);
@@ -213,6 +214,8 @@ async function attach(view) {
     button.setAttribute('aria-pressed', String(on));
     container.classList.toggle('areaHighlighting', on);
   };
+  // Un Invio tenuto premuto per confermare non riaccende lo strumento quando torna il focus.
+  button.addEventListener('keydown', event => { if (event.key === 'Enter' && event.repeat) event.preventDefault(); });
   button.addEventListener('click', event => {
     if (!active && uiManager && uiManager.getMode() !== NONE) {
       // Un solo strumento alla volta: si spegne quello di PDF.js.
@@ -236,6 +239,12 @@ async function attach(view) {
     const k = pageView.viewport.width / div.clientWidth;
     return pageView.viewport.convertToPdfPoint((clientX - r.left - div.clientLeft) * k, (clientY - r.top - div.clientTop) * k);
   };
+  // Punto di partenza del gesto sullo schermo: resta sul contenuto anche se la vista scorre o cambia zoom.
+  const startPoint = ({ pageView, start }) => {
+    const div = pageView.div, r = div.getBoundingClientRect(), k = pageView.viewport.width / div.clientWidth;
+    const [x, y] = pageView.viewport.convertToViewportPoint(...start);
+    return [r.left + div.clientLeft + x / k, r.top + div.clientTop + y / k];
+  };
 
   const create = (pageIndex, box, focusAfter = null) => {
     const make = () => {
@@ -256,8 +265,26 @@ async function attach(view) {
         app.eventBus.dispatch('switchannotationeditormode', { source: button, mode: NONE });
       });
     };
-    if (uiManager.getMode() === HIGHLIGHT) make();
-    else uiManager.switchToMode(HIGHLIGHT, make);
+    // Mentre la pagina si ridisegna (per esempio dopo aver spento la penna) PDF.js non ha lo
+    // strato delle annotazioni e il cambio di strumento fallisce: si aspetta che torni.
+    const manager = uiManager, until = Date.now() + 10000;
+    const start = () => {
+      if (uiManager !== manager) return;
+      const layer = app.pdfViewer.getPageView(pageIndex)?.annotationEditorLayer;
+      if (!(manager.currentLayer && layer?.annotationEditorLayer) && Date.now() < until) setTimeout(start, 30);
+      else if (manager.getMode() === HIGHLIGHT) make();
+      else {
+        // Come uiManager.switchToMode, che però accetta anche l'avviso di uno spegnimento precedente.
+        const ready = ({ mode }) => {
+          if (mode !== HIGHLIGHT && Date.now() < until) return;
+          app.eventBus.off('annotationeditormodechanged', ready);
+          if (mode === HIGHLIGHT) make();
+        };
+        app.eventBus.on('annotationeditormodechanged', ready);
+        app.eventBus.dispatch('showannotationeditorui', { source: button, mode: HIGHLIGHT });
+      }
+    };
+    start();
   };
 
   container.addEventListener('pointerdown', event => {
@@ -272,7 +299,7 @@ async function attach(view) {
     const draft = doc.createElement('div');
     draft.className = 'areaHighlightDraft';
     page.append(draft);
-    gesture = { page, pageIndex, pageView, draft, pointerId: event.pointerId, x: event.clientX, y: event.clientY, cx: event.clientX, cy: event.clientY };
+    gesture = { page, pageIndex, pageView, draft, pointerId: event.pointerId, start: toPdf(pageView, event.clientX, event.clientY), cx: event.clientX, cy: event.clientY };
     try { page.setPointerCapture(event.pointerId); } catch {}
     move(event);
   }, true);
@@ -281,13 +308,18 @@ async function attach(view) {
     if (!gesture || event.pointerId !== gesture.pointerId) return;
     gesture.cx = event.clientX;
     gesture.cy = event.clientY;
-    const r = gesture.page.getBoundingClientRect(), page = gesture.page;
-    const left = Math.max(0, Math.min(gesture.x, gesture.cx) - r.left - page.clientLeft);
-    const top = Math.max(0, Math.min(gesture.y, gesture.cy) - r.top - page.clientTop);
-    const right = Math.min(page.clientWidth, Math.max(gesture.x, gesture.cx) - r.left - page.clientLeft);
-    const bottom = Math.min(page.clientHeight, Math.max(gesture.y, gesture.cy) - r.top - page.clientTop);
-    Object.assign(gesture.draft.style, {
-      left: `${left + page.clientLeft}px`, top: `${top + page.clientTop}px`,
+    drawDraft();
+  };
+  const drawDraft = () => {
+    if (!gesture) return;
+    const { page, draft, cx, cy } = gesture, [x, y] = startPoint(gesture), r = page.getBoundingClientRect();
+    if (!draft.isConnected) page.append(draft); // PDF.js svuota la pagina a ogni zoom
+    const left = Math.max(0, Math.min(x, cx) - r.left - page.clientLeft);
+    const top = Math.max(0, Math.min(y, cy) - r.top - page.clientTop);
+    const right = Math.min(page.clientWidth, Math.max(x, cx) - r.left - page.clientLeft);
+    const bottom = Math.min(page.clientHeight, Math.max(y, cy) - r.top - page.clientTop);
+    Object.assign(draft.style, {
+      left: `${left}px`, top: `${top}px`, // già dentro il bordo della pagina
       width: `${Math.max(0, right - left)}px`, height: `${Math.max(0, bottom - top)}px`,
     });
   };
@@ -297,10 +329,10 @@ async function attach(view) {
     event.preventDefault();
     event.stopPropagation();
     move(event);
-    const { pageIndex, pageView, x, y, cx, cy } = gesture;
+    const { pageIndex, pageView, start, cx, cy } = gesture, [x, y] = startPoint(gesture);
     cancel();
     if (Math.abs(cx - x) < MIN_DRAG || Math.abs(cy - y) < MIN_DRAG) return;
-    const box = pageBox(toPdf(pageView, x, y), toPdf(pageView, cx, cy), pageView.viewport.viewBox);
+    const box = pageBox(start, toPdf(pageView, cx, cy), pageView.viewport.viewBox);
     if (box.width > 0 && box.height > 0) create(pageIndex, box);
   }, true);
   container.addEventListener('pointercancel', event => { if (gesture?.pointerId === event.pointerId) cancel(); }, true);

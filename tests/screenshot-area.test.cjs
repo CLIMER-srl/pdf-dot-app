@@ -1,12 +1,13 @@
 const {test,before,after} = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const {spawn} = require('node:child_process');
 const {pathToFileURL} = require('node:url');
-const {PDFDocument,rgb,degrees} = require('pdf-lib');
+const {PDFDocument,PDFName,PDFNumber,rgb,degrees} = require('pdf-lib');
 process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.resolve('.browsers');
-const {chromium,firefox,webkit} = require('playwright-core');
+const {chromium,firefox,webkit,_electron} = require('playwright-core');
 const port = process.env.PDF_SHOT_TEST_PORT || '9420';
 const url = 'http://127.0.0.1:' + port;
 const DPI = 300, S = DPI / 72;
@@ -14,7 +15,7 @@ const DPI = 300, S = DPI / 72;
 const RED = [100,500,300,600], BLUE = [320,500,420,600], GREEN = [100,100,200,200];
 const AREA = [84,480,444,624];   // rosso intero, blu intero, verde escluso
 const BLANK = [100,640,400,760]; // zona bianca in alto per l'annotazione a mano libera
-let server, shapes, other;
+let server, shapes, other, large;
 
 before(async () => {
   const doc = await PDFDocument.create();
@@ -29,13 +30,19 @@ before(async () => {
   const second = await PDFDocument.create();
   second.addPage([500,700]).drawText('Altro documento',{x:40,y:600,size:30});
   other = Buffer.from(await second.save());
+  // Disegno di grande formato: 3000 × 2500 unità da 4 punti ciascuna.
+  const third = await PDFDocument.create();
+  const sheet = third.addPage([3000,2500]);
+  sheet.node.set(PDFName.of('UserUnit'),PDFNumber.of(4));
+  sheet.drawRectangle({x:0,y:0,width:3000,height:2500,color:rgb(1,0,0)});
+  large = Buffer.from(await third.save());
   server = spawn(process.execPath,['serve.cjs'],{env:{...process.env,PORT:port},windowsHide:true});
   await new Promise((resolve,reject) => {server.stdout.once('data',resolve);server.once('exit',reject);server.once('error',reject);});
 });
 after(() => server?.kill());
 
 test('Area: calcoli e PNG', async () => {
-  const {cropBox,fitResolution,withDpi,crc32,snap} = await import(pathToFileURL(path.resolve('web/screenshot-area.js')).href);
+  const {cropBox,fitResolution,exportDpi,withDpi,crc32,snap} = await import(pathToFileURL(path.resolve('web/screenshot-area.js')).href);
   // Viewport minimo non ruotato di una pagina alta 800 pt.
   const viewport = {convertToViewportPoint: (x,y) => [x*S,(800-y)*S]};
   assert.deepEqual(cropBox(viewport,AREA),{x:350,y:733,width:1500,height:600});
@@ -44,6 +51,17 @@ test('Area: calcoli e PNG', async () => {
   const reduced = fitResolution(2000,2000,600);
   assert.ok(reduced < 600 && (2000*reduced/72)**2 <= 40e6,'area oltre 40 Mpx ridotta: ' + reduced);
   assert.ok(fitResolution(5000,10,300) * 5000 / 72 <= 16384);
+  const pages = userUnit => ({pdfViewer:{getPageView:() => ({viewport:{userUnit}})}});
+  assert.equal(exportDpi(pages(1),{page:1,rect:[0,0,600,800]},300),300);
+  assert.equal(exportDpi(pages(4),{page:1,rect:[0,0,3000,2500]},300),fitResolution(12000,10000,300),'UserUnit conta nei limiti');
+  // iPhone e iPad: un canvas oltre 4096² può restare bianco senza errori.
+  const real = Object.getOwnPropertyDescriptor(globalThis,'navigator');
+  for (const fake of [{userAgent:'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X)'},{userAgent:'Macintosh',platform:'MacIntel',maxTouchPoints:5}]) {
+    Object.defineProperty(globalThis,'navigator',{value:fake,configurable:true});
+    const {LIMIT} = await import(pathToFileURL(path.resolve('web/screenshot-area.js')).href + '?' + fake.userAgent.length);
+    assert.equal(LIMIT.area,4096**2,fake.userAgent);
+  }
+  Object.defineProperty(globalThis,'navigator',real);
   assert.equal(snap(83.6),84);
   assert.equal(crc32(Buffer.from('IEND')),0xae426082);
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==','base64');
@@ -192,6 +210,11 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
       return got;
     };
 
+    // Una prova fallita a metà non trascina le successive: la selezione rimasta aperta si chiude.
+    t.beforeEach(async () => {
+      if (await layer.isVisible()) await page.locator('#shotBar button').last().click();
+    });
+
     await t.test('75 %: pagina 1', async () => {
       await setView('0.75');
       await scrollTo(1,0);
@@ -224,6 +247,44 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
       await page.mouse.wheel(0,400);
       await frame.waitForFunction(() => document.getElementById('viewerContainer').scrollTop > 100);
       await page.keyboard.press('Escape');
+    });
+
+    await t.test('rotellina durante il trascinamento: l\'area arriva al puntatore', async () => {
+      await setView('1');
+      await scrollTo(1,0);
+      await page.locator('#shotMode').click();
+      const from = await screen(1,[100,700]), to = [from[0] + 200,from[1] + 150];
+      const top = (await position()).top;
+      await page.mouse.move(...from);
+      await page.mouse.down();
+      await page.mouse.move(...to,{steps:4});
+      await page.mouse.wheel(0,100);
+      await frame.waitForFunction(top => document.getElementById('viewerContainer').scrollTop > top + 50,top);
+      await page.mouse.up();
+      const [,y1,x2] = (await layer.getAttribute('data-rect')).split(',').map(Number);
+      const end = await screen(1,[x2,y1]);
+      assert.ok(Math.hypot(end[0] - to[0],end[1] - to[1]) <= 2,`angolo ${end}, puntatore ${to}`);
+      await page.keyboard.press('Escape');
+    });
+
+    await t.test('Ctrl+rotellina ingrandisce il PDF durante la selezione', async () => {
+      await setView('1');
+      await scrollTo(1,0);
+      await page.locator('#shotMode').click();
+      const rect = await select(1,AREA);
+      const point = [300,500], from = await screen(1,point);
+      await page.evaluate(() => window.addEventListener('wheel',event => { window.wheelPrevented = event.defaultPrevented; },{once:true}));
+      await page.mouse.move(...from);
+      await page.keyboard.down('Control');
+      await page.mouse.wheel(0,-120);
+      await page.keyboard.up('Control');
+      await frame.waitForFunction(() => PDFViewerApplication.pdfViewer.currentScale > 1,null,{timeout:5000});
+      const to = await screen(1,point);
+      assert.ok(Math.hypot(to[0] - from[0],to[1] - from[1]) <= 3,`il punto sotto il puntatore resta fermo: ${from} → ${to}`);
+      assert.equal(await page.evaluate(() => window.wheelPrevented),true,'il browser non ingrandisce l\'interfaccia');
+      assert.equal(await layer.getAttribute('data-rect'),rect.join(','),'la selezione resta');
+      await page.keyboard.press('Escape');
+      await setView('1');
     });
 
     await t.test('Esc e Annulla chiudono senza esportare', async () => {
@@ -278,6 +339,125 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
       assert.equal(await layer.isVisible(),false);
     });
 
+    await t.test('Esc o cambio scheda durante l\'esportazione: nessun file', async () => {
+      const files = [];
+      const count = download => files.push(download.suggestedFilename());
+      page.on('download',count);
+      const leave = {
+        esc: () => page.keyboard.press('Escape'),
+        scheda: async () => { await tab('altro.pdf').click(); await tab('forme.pdf').click(); },
+      };
+      await scrollTo(1,0);
+      for (const how of ['esc','scheda']) {
+        // Il disegno di PDF.js resta fermo a metà: va annullato.
+        await frame.evaluate(async () => {
+          const pdfPage = await PDFViewerApplication.pdfDocument.getPage(1);
+          window.drawing = '';
+          pdfPage.render = function (options) {
+            const task = Object.getPrototypeOf(this).render.call(this,options);
+            if (options.canvas.ownerDocument === document) return task; // pagina a schermo
+            delete pdfPage.render;
+            task.onContinue = () => { window.drawing = 'fermo'; };
+            task.promise.catch(error => { window.drawing = error.name; });
+            return task;
+          };
+        });
+        await page.locator('#shotMode').click();
+        await select(1,AREA);
+        await page.keyboard.press('Enter');
+        await frame.waitForFunction(() => window.drawing === 'fermo');
+        await leave[how]();
+        assert.equal(await layer.isVisible(),false);
+        await frame.waitForFunction(() => window.drawing === 'RenderingCancelledException',null,{timeout:5000});
+        // Disegno finito, codifica del PNG ancora in corso.
+        await page.evaluate(() => {
+          const proto = HTMLCanvasElement.prototype, {toBlob} = proto;
+          window.release = null;
+          proto.toBlob = function (done,...rest) {
+            proto.toBlob = toBlob;
+            toBlob.call(this,blob => { window.release = () => done(blob); },...rest);
+          };
+        });
+        await page.locator('#shotMode').click();
+        await select(1,AREA);
+        await page.keyboard.press('Enter');
+        await page.waitForFunction(() => !!window.release);
+        await leave[how]();
+        await page.evaluate(() => window.release());
+      }
+      // Un'esportazione completa subito dopo è l'unica che arriva.
+      await page.locator('#shotMode').click();
+      await select(1,AREA);
+      await exportPng();
+      assert.deepEqual(files,['forme-pagina-1-area.png']);
+      page.off('download',count);
+    });
+
+    await t.test('PNG rifiutato dal motore: nuova prova a risoluzione più bassa', async () => {
+      // Canvas oltre i limiti del motore: toBlob dà null (qui simulato).
+      const refuse = times => page.evaluate(times => {
+        const proto = HTMLCanvasElement.prototype, toBlob = window.nativeToBlob ||= proto.toBlob;
+        window.sizes = [];
+        proto.toBlob = function (done,...rest) {
+          window.sizes.push(this.width);
+          if (window.sizes.length > times) toBlob.call(this,done,...rest);
+          else done(null);
+        };
+      },times);
+      await refuse(1);
+      await page.locator('#shotMode').click();
+      const rect = await select(1,AREA);
+      await page.locator('#shotDpi').selectOption('600');
+      const {png} = await exportPng();
+      assert.deepEqual(info(png),expected(0,rect));
+      await checkShapes(png,0,rect);
+      assert.match(await page.locator('#message').textContent(),/ · 300 dpi$/,'il messaggio dice la risoluzione effettiva');
+      // Se il motore rifiuta sempre, l'errore compare e la selezione resta.
+      await refuse(Infinity);
+      await page.locator('#shotMode').click();
+      await select(1,AREA);
+      await page.getByRole('button',{name:'Esporta PNG'}).click();
+      await page.locator('#message').filter({hasText:'PNG non disponibile'}).waitFor();
+      assert.equal(await page.evaluate(() => window.sizes.length),2);
+      assert.equal(await layer.isVisible(),true);
+      await page.evaluate(() => { HTMLCanvasElement.prototype.toBlob = window.nativeToBlob; });
+      await page.locator('#shotDpi').selectOption(String(DPI));
+      await page.keyboard.press('Escape');
+    });
+
+    await t.test('pagina con UserUnit: il PNG resta nei limiti', async () => {
+      const big = await open('grande.pdf',large);
+      await big.evaluate(() => { PDFViewerApplication.pdfViewer.currentScaleValue = 'page-fit'; });
+      await page.locator('#shotMode').click();
+      await page.keyboard.press('Enter');
+      const right = async () => Number((await layer.getAttribute('data-rect')).split(',')[2]), edge = await right();
+      await page.keyboard.press('Shift+ArrowLeft');
+      await page.keyboard.press('Shift+Alt+ArrowLeft');
+      assert.equal(await right(),edge - 11,'le frecce contano le unità della pagina');
+      const [x1,y1,x2,y2] = (await layer.getAttribute('data-rect')).split(',').map(Number);
+      assert.ok((x2-x1)*(y2-y1)*(4*S)**2 > 40e6,'l\'area scelta supera i limiti a 300 dpi');
+      const [,width,height,dpi] = (await page.locator('#shotSize').textContent()).match(/^(\d+) × (\d+) px .* ridotto a (\d+) dpi$/).map(Number);
+      assert.ok(width * height <= 40e6 && Math.max(width,height) <= 16384,`${width} × ${height} px`);
+      const {png} = await exportPng();
+      assert.deepEqual(info(png),{width,height,dpi});
+      near((await pixels(png,[[width/2,height/2]]))[0],[255,0,0],'centro');
+      await tab('forme.pdf').click();
+    });
+
+    await t.test('nome del file in inglese', async () => {
+      const language = value => page.evaluate(value => {
+        const select = document.getElementById('readerLanguage');
+        select.value = value;
+        select.dispatchEvent(new Event('change',{bubbles:true}));
+      },value);
+      await language('en');
+      await page.locator('#shotMode').click();
+      await select(1,AREA);
+      const [download] = await Promise.all([page.waitForEvent('download'), page.keyboard.press('Enter')]);
+      assert.equal(download.suggestedFilename(),'forme-page-1-area.png');
+      await language('it');
+    });
+
     await t.test('le annotazioni disegnate sono nel PNG', async () => {
       await scrollTo(1,0);
       await frame.locator('#editorInkButton').click();
@@ -319,3 +499,44 @@ for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
     assert.deepEqual(errors,[]);
   });
 }
+
+// Il download di Electron: il percorso lo imposta la prova, quindi la finestra di salvataggio non compare.
+test('Screenshot di un\'area · Windows', {skip:!process.env.PDF_TEST_DESKTOP,timeout:60000}, async t => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(),'pdf-shot-'));
+  let desktop;
+  t.after(async () => {
+    await desktop?.close();
+    await fs.rm(profile,{recursive:true,force:true,maxRetries:5});
+  });
+  desktop = await _electron.launch({
+    executablePath:path.resolve('release/PDF Reader-win-' + process.arch + '/PDF Reader.exe'),
+    args:['--user-data-dir=' + profile],
+    env:{...process.env,PDF_TEST_BACKGROUND:'1'},
+  });
+  const page = await desktop.firstWindow();
+  page.setDefaultTimeout(15000);
+  await page.waitForFunction(() => typeof document.querySelector('#files')?.onchange === 'function');
+  await page.locator('#files').setInputFiles({name:'forme.pdf',mimeType:'application/pdf',buffer:shapes});
+  await page.frameLocator('iframe[title="forme.pdf"]').locator('.page[data-loaded="true"] canvas').first().waitFor();
+  const destination = path.join(profile,'area.png');
+  const saved = await desktop.evaluateHandle(({session},destination) => ({
+    done: new Promise(resolve => session.defaultSession.once('will-download',(_event,item) => {
+      const name = item.getFilename();
+      item.setSavePath(destination);
+      item.once('done',(_event,state) => resolve({name,state}));
+    })),
+  }),destination);
+  await page.locator('#shotMode').click();
+  const box = await page.locator('iframe[title="forme.pdf"]').boundingBox();
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.mouse.move(x - 80,y - 60);
+  await page.mouse.down();
+  await page.mouse.move(x + 80,y + 60,{steps:6});
+  await page.mouse.up();
+  const [x1,y1,x2,y2] = (await page.locator('#shotLayer').getAttribute('data-rect')).split(',').map(Number);
+  await page.getByRole('button',{name:'Esporta PNG'}).click();
+  assert.deepEqual(await saved.evaluate(result => result.done),{name:'forme-pagina-1-area.png',state:'completed'});
+  const {width,height,dpi} = info(await fs.readFile(destination));
+  assert.equal(dpi,DPI);
+  assert.ok(Math.abs(width - (x2 - x1) * S) <= 2 && Math.abs(height - (y2 - y1) * S) <= 2,`${width} × ${height} px per ${x2 - x1} × ${y2 - y1} pt`);
+});

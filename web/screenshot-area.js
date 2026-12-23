@@ -6,7 +6,10 @@ import { t } from './language.js';
 export const RESOLUTIONS = [150, 300, 600];
 export const DEFAULT_DPI = 300;
 // Limiti prudenti per i canvas di tutti i motori (WebKit e Firefox rifiutano canvas enormi).
-export const LIMIT = { side: 16384, area: 40e6 };
+// Su iPhone e iPad (riconosciuti come in PDF.js) un canvas oltre 4096² può restare bianco senza errori.
+const { userAgent = '', platform, maxTouchPoints } = globalThis.navigator || {};
+const ios = /\b(?:iPad|iPhone|iPod)(?=;)/.test(userAgent) || platform === 'MacIntel' && maxTouchPoints > 1;
+export const LIMIT = { side: 16384, area: ios ? 4096 ** 2 : 40e6 };
 
 // Il rettangolo selezionato è agganciato al punto intero: la stessa area dà lo stesso PNG
 // a qualsiasi zoom (1 pt ≈ 0,35 mm).
@@ -66,10 +69,10 @@ export function withDpi(png, dpi) {
 // annotazioni del PDF con aspetto visibile, i valori dei moduli e le annotazioni create
 // nella sessione (evidenziazioni, testo, disegni, timbri). I fumetti dei commenti aperti
 // e gli elementi dell'interfaccia (selezione, maniglie, cursore) non fanno parte del PNG.
-export async function renderArea(app, selection, dpi) {
+export async function renderArea(app, selection, dpi, signal) {
   const page = await app.pdfDocument.getPage(selection.page);
-  const [x1, y1, x2, y2] = selection.rect;
-  const used = fitResolution(x2 - x1, y2 - y1, dpi);
+  signal?.throwIfAborted();
+  const used = exportDpi(app, selection, dpi);
   // Stessa rotazione della pagina a schermo (/Rotate del PDF più la rotazione del lettore).
   const viewport = exportViewport(app, selection.page, used);
   const box = cropBox(viewport, selection.rect);
@@ -80,19 +83,37 @@ export async function renderArea(app, selection, dpi) {
   canvasContext.fillStyle = '#fff';
   canvasContext.fillRect(0, 0, box.width, box.height);
   const view = app.pdfViewer.container.ownerDocument.defaultView;
-  await page.render({
+  const task = page.render({
     canvasContext, canvas, viewport,
     transform: [1, 0, 0, 1, -box.x, -box.y],
     annotationMode: view.pdfjsLib?.AnnotationMode?.ENABLE_STORAGE ?? 3,
     optionalContentConfigPromise: app.pdfViewer.optionalContentConfigPromise,
-  }).promise;
-  const blob = await new Promise((resolve, reject) => canvas.toBlob(b => b ? resolve(b) : reject(Error(t('PNG non disponibile', 'PNG unavailable'))), 'image/png'));
-  canvas.width = canvas.height = 0;
+  });
+  const cancel = () => task.cancel();
+  signal?.addEventListener('abort', cancel);
+  let blob;
+  try {
+    await task.promise.finally(() => signal?.removeEventListener('abort', cancel));
+    blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+  if (!blob) {
+    // Alcuni motori (iOS) hanno limiti del canvas più bassi di LIMIT: riprova a metà risoluzione,
+    // finché il ritaglio è abbastanza grande perché la causa possa essere quella.
+    if (box.width * box.height > 1e6) return renderArea(app, selection, Math.floor(used / 2), signal);
+    throw Error(t('PNG non disponibile', 'PNG unavailable'));
+  }
   const png = withDpi(await blob.arrayBuffer(), used);
   return { blob: new Blob([png], { type: 'image/png' }), width: box.width, height: box.height, dpi: used };
 }
 
 export const exportViewport = (app, page, dpi) => app.pdfViewer.getPageView(page - 1).viewport.clone({ scale: dpi / 72 });
+// Risoluzione effettiva per una selezione: UserUnit ingrandisce la pagina, quindi anche il PNG.
+export function exportDpi(app, { page, rect: [x1, y1, x2, y2] }, dpi) {
+  const { userUnit = 1 } = app.pdfViewer.getPageView(page - 1).viewport;
+  return fitResolution((x2 - x1) * userUnit, (y2 - y1) * userUnit, dpi);
+}
 
 let mode = null;
 if (typeof document !== 'undefined' && document.querySelector('header nav')) setup();
@@ -196,8 +217,7 @@ function setup() {
     layer.dataset.page = sel ? sel.page : '';
     layer.dataset.rect = sel ? sel.rect.join(',') : '';
     if (!sel) { size.textContent = t('Nessuna area', 'No selection'); return; }
-    const [x1, y1, x2, y2] = sel.rect;
-    const dpi = fitResolution(x2 - x1, y2 - y1, resolution());
+    const dpi = exportDpi(mode.app, sel, resolution());
     const { width, height } = cropBox(exportViewport(mode.app, sel.page, dpi), sel.rect);
     size.textContent = t(`${width} × ${height} px · pagina ${sel.page}`, `${width} × ${height} px · page ${sel.page}`) + (dpi !== resolution() ? t(` · ridotto a ${dpi} dpi`, ` · reduced to ${dpi} dpi`) : '');
   }
@@ -238,7 +258,10 @@ function setup() {
   function onPointerMove(event) {
     const drag = mode?.drag;
     if (!drag || event.pointerId !== drag.pointer) return;
-    const end = pdfPoint(drag.g, event.clientX, event.clientY);
+    // Geometria attuale: la rotellina può scorrere o ingrandire la pagina durante il trascinamento.
+    const g = geometry(drag.g.index);
+    if (!g) return;
+    const end = pdfPoint(g, event.clientX, event.clientY);
     const rect = normalize([...drag.start, ...end]);
     mode.selection = rect[2] > rect[0] && rect[3] > rect[1] ? { page: drag.g.index + 1, rect } : null;
     describe();
@@ -248,10 +271,20 @@ function setup() {
     onPointerMove(event);
     mode.drag = null;
   }
-  // La rotellina scorre il documento sotto lo strato di selezione.
+  // La rotellina scorre il documento sotto lo strato di selezione; con Ctrl o Cmd lo ingrandisce.
   function onWheel(event) {
-    if (!mode || event.ctrlKey) return;
+    if (!mode) return;
     event.preventDefault();
+    if (event.ctrlKey || event.metaKey) {
+      // Zoom: lo strato copre il PDF, l'evento passa a PDF.js con le coordinate della sua finestra.
+      const { frame, view, container } = mode, f = frame.getBoundingClientRect();
+      const { deltaX, deltaY, deltaMode, ctrlKey, metaKey } = event;
+      container.dispatchEvent(new view.WheelEvent('wheel', {
+        deltaX, deltaY, deltaMode, ctrlKey, metaKey, bubbles: true, cancelable: true,
+        clientX: event.clientX - f.left - frame.clientLeft, clientY: event.clientY - f.top - frame.clientTop,
+      }));
+      return;
+    }
     const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? mode.container.clientHeight : 1;
     mode.container.scrollBy(event.deltaX * unit, event.deltaY * unit);
   }
@@ -279,7 +312,7 @@ function setup() {
   function nudge([dx, dy], resize, points) {
     const sel = mode.selection, g = geometry(sel.page - 1);
     if (!g) return;
-    const scale = g.viewport.scale;
+    const scale = g.viewport.scale * g.viewport.userUnit;
     const [a, b, c, d] = viewportRect(g.viewport, sel.rect);
     let r = [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)];
     const ox = dx * points * scale, oy = dy * points * scale;
@@ -307,20 +340,25 @@ function setup() {
 
   async function exportArea() {
     if (!mode?.selection || mode.busy) return;
-    const current = mode;
+    const current = mode, { selection } = current;
+    current.abort = new AbortController();
     current.busy = save.disabled = true;
     size.textContent = t('Preparazione del PNG…', 'Preparing PNG…');
     try {
-      const shot = await renderArea(current.app, current.selection, resolution());
+      const shot = await renderArea(current.app, selection, resolution(), current.abort.signal);
+      // Annullata nel frattempo (Esc, altra scheda, schermo intero): nessun file.
+      if (mode !== current) return;
       const link = document.createElement('a');
       link.href = URL.createObjectURL(shot.blob);
-      link.download = `${(current.frame.title || 'documento').replace(/\.pdf$/i, '')}-pagina-${current.selection.page}-area.png`;
+      link.download = `${(current.frame.title || t('documento', 'document')).replace(/\.pdf$/i, '')}${t('-pagina-', '-page-')}${selection.page}-area.png`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      if (mode === current) stop();
+      stop();
       tell(t(`PNG esportato · ${shot.width} × ${shot.height} px · ${shot.dpi} dpi`, `PNG exported · ${shot.width} × ${shot.height} px · ${shot.dpi} dpi`));
     } catch (error) {
-      if (mode === current) { current.busy = false; describe(); }
+      if (mode !== current) return;
+      current.busy = false;
+      describe();
       tell(t('Esportazione PNG non riuscita: ', 'PNG export failed: ') + error.message);
     }
   }
@@ -342,11 +380,12 @@ function setup() {
   }
   function stop() {
     if (!mode) return;
-    const { view, frameRequest } = mode;
+    const { view, frameRequest, abort } = mode;
     cancelAnimationFrame(frameRequest);
     window.removeEventListener('keydown', onKey, true);
     view.removeEventListener('keydown', onKey, true);
     mode = null;
+    abort?.abort();
     layer.hidden = bar.hidden = box.hidden = true;
     sync();
     if (!toggle.hidden) toggle.focus({ preventScroll: true });

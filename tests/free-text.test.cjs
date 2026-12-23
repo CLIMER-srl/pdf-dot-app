@@ -26,7 +26,7 @@ async function pdf(title) {
 }
 
 before(async () => {
-  for (const name of ['uno','due','tre']) files[name] = await pdf('Documento ' + name);
+  for (const name of ['uno','due','tre','incolla','corpo','corrette','ruotata']) files[name] = await pdf('Documento ' + name);
   helvetica = await (await PDFDocument.create()).embedFont(StandardFonts.Helvetica);
   server = spawn(process.execPath,['serve.cjs'],{env:{...process.env,PORT:port},windowsHide:true});
   await new Promise((resolve,reject) => {server.stdout.once('data',resolve);server.once('exit',reject);server.once('error',reject);});
@@ -72,7 +72,7 @@ for (const engine of engines) {
     t.after(() => fs.rm(profile,{recursive:true,force:true}).catch(() => {}));
     const session = desktop
       ? await _electron.launch({executablePath:path.resolve('release/PDF Reader-win-'+process.arch+'/PDF Reader.exe'),args:['--user-data-dir='+profile]})
-      : await type.launchPersistentContext(profile,{headless:true,viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
+      : await type.launchPersistentContext(profile,{headless:true,serviceWorkers:'block',viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
     t.after(async () => {
       if (!desktop) return session.close();
       const child = session.process();
@@ -256,6 +256,260 @@ for (const engine of engines) {
           assert.ok(width <= x2 - x1 + 1, `«${line}» (${width.toFixed(1)} pt) sta nel riquadro (${(x2 - x1).toFixed(1)} pt)`);
         }
       }
+    });
+
+    const settled = frame => frame.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const note = async (frame, name, x, y) => {
+      await page.mouse.click(...await at(frame,name,x,y));
+      await frame.waitForFunction(() => document.activeElement?.matches('.freeTextEditor .internal[contenteditable="true"]'));
+      // Subito dopo l'apertura PDF.js sposta il riquadro nel DOM e gli ridà il fuoco (due
+      // setTimeout): il testo scritto a metà finirebbe diviso dal ritorno del cursore all'inizio.
+      await frame.evaluate(() => new Promise(done => setTimeout(() => setTimeout(done))));
+    };
+    const confirm = async frame => {
+      await page.keyboard.press('Escape');
+      await frame.waitForFunction(() => !document.querySelector('.freeTextEditor .internal[contenteditable="true"]'));
+    };
+    // Righe visibili dell'ultimo riquadro, con il loro testo.
+    const rows = frame => frame.evaluate(() => {
+      const box = [...document.querySelectorAll('.freeTextEditor .internal')].at(-1);
+      const range = document.createRange(), list = [];
+      const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+      while (walker.nextNode()) {
+        const node = walker.currentNode;
+        for (let i = 0; i < node.length; i++) {
+          range.setStart(node, i); range.setEnd(node, i + 1);
+          const r = range.getClientRects()[0];
+          if (!r?.width) continue;
+          if (!list.length || Math.abs(list.at(-1).top - r.top) > 4) list.push({top:r.top, text:''});
+          list.at(-1).text += node.data[i];
+        }
+      }
+      return list.map(row => row.text.trim());
+    });
+
+    await t.test('incolla di testo formattato: cursore, parole e PDF', async () => {
+      const frame = await open('incolla');
+      await tool(frame,'editorFreeTextButton',true);
+      // Evento sintetico, come una copia da una pagina web o da Word: gli appunti di sistema
+      // non si toccano. Firefox ignora clipboardData nel costruttore, quindi si imposta dopo.
+      const paste = text => frame.evaluate(text => {
+        const clipboardData = new DataTransfer();
+        clipboardData.setData('text/plain', text);
+        clipboardData.setData('text/html', '<b>' + text + '</b>');
+        const event = new ClipboardEvent('paste', {bubbles:true, cancelable:true});
+        Object.defineProperty(event, 'clipboardData', {value:clipboardData});
+        document.activeElement.dispatchEvent(event);
+        if (!event.defaultPrevented) throw Error('il testo formattato va inserito dal lettore');
+      }, text);
+      const typed = () => frame.evaluate(() => document.activeElement.innerText);
+
+      await note(frame,'incolla',60,560);
+      await page.keyboard.type('inizio ');
+      await paste('INCOLLATO');
+      await page.keyboard.type(' dopo');
+      assert.equal(await typed(), 'inizio INCOLLATO dopo', 'si continua a scrivere dopo il testo incollato');
+      for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowLeft');
+      await paste(' in mezzo');
+      await page.keyboard.type('!');
+      assert.equal(await typed(), 'inizio INCOLLATO in mezzo! dopo');
+      await confirm(frame);
+
+      await note(frame,'incolla',60,460);
+      await page.keyboard.type('prima ');
+      await paste('alfa\r\nbeta\n\ngamma');
+      await page.keyboard.type(' dopo');
+      await confirm(frame);
+
+      // Paragrafo lungo: va a capo tra le parole subito, senza un altro tasto.
+      await note(frame,'incolla',200,360);
+      await paste(PARA);
+      const live = await rows(frame), all = PARA.split(' ');
+      assert.ok(live.length > 2, 'a capo durante la modifica: ' + JSON.stringify(live));
+      assert.deepEqual(live.flatMap(row => row.split(' ')), all, 'nessuna parola spezzata');
+      await inside(frame,'paragrafo formattato');
+      await confirm(frame);
+      assert.deepEqual(await rows(frame), live, 'la conferma non cambia le righe');
+
+      // Una nota di solo testo incollato su più righe è un passo che si può annullare.
+      await tool(frame,'editorFreeTextButton',false);
+      await tool(frame,'editorFreeTextButton',true);
+      await note(frame,'incolla',400,460);
+      await paste('uno\ndue');
+      await confirm(frame);
+      await page.keyboard.press('Control+z');
+      await frame.waitForFunction(() => document.querySelectorAll('.freeTextEditor').length === 3);
+      await page.keyboard.press('Control+y');
+      await frame.waitForFunction(() => document.querySelectorAll('.freeTextEditor').length === 4);
+      await tool(frame,'editorFreeTextButton',false);
+      const {list} = await freeTexts(Buffer.from(await frame.evaluate(async () => {
+        const bytes = await PDFViewerApplication.pdfDocument.saveDocument();
+        return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
+      }),'base64'));
+      assert.deepEqual(list.map(a => a.text).sort(), ['inizio INCOLLATO in mezzo! dopo','prima alfa\nbeta\n\ngamma dopo',live.join('\n'),'uno\ndue'].sort());
+    });
+
+    await t.test('corpo ridotto: gli a capo automatici si riuniscono, quelli scritti restano', async () => {
+      const frame = await open('corpo');
+      await tool(frame,'editorFreeTextButton',true);
+      await note(frame,'corpo',200,560);
+      await page.keyboard.type('Una nota che sta tutta in una riga sola');
+      await page.keyboard.press('Enter');
+      await page.keyboard.type('e la sua fine');
+      await confirm(frame);
+      const size = async value => {
+        await frame.evaluate(value => {
+          const input = document.getElementById('editorFreeTextFontSize');
+          input.focus();
+          input.value = value;
+          input.dispatchEvent(new Event('input',{bubbles:true}));
+          if (document.activeElement !== input) throw Error('il cursore del corpo ha perso il fuoco');
+        }, String(value));
+        await inside(frame,'corpo ' + value);
+        return rows(frame);
+      };
+      await frame.waitForFunction(() => document.querySelectorAll('.selectedEditor').length === 1);
+      const start = await rows(frame);
+      assert.equal(start.length, 2);
+      const middle = await size(30);
+      assert.ok(middle.length > 2, 'a capo con il corpo 30');
+      const big = await size(50);
+      assert.ok(big.length > middle.length, 'altri a capo con il corpo 50');
+      assert.deepEqual(await size(30), middle, 'tornando a 30 le stesse righe');
+      assert.deepEqual(await size(14), start, 'tornando a 14 restano solo le righe scritte');
+      await frame.locator('#editorUndoButton').click();
+      await settled(frame);
+      assert.deepEqual(await rows(frame), start, 'un solo passo: Annulla riporta il testo iniziale');
+      await frame.locator('#editorRedoButton').click();
+      await settled(frame);
+      assert.deepEqual(await rows(frame), start);
+      // Anche dopo un Annulla le righe automatiche si riconoscono ancora.
+      await frame.locator('.freeTextEditor').focus();
+      assert.deepEqual(await size(50), big);
+      await frame.locator('.freeTextEditor').focus();
+      await page.keyboard.press('Delete');
+      await frame.waitForFunction(() => !document.querySelector('.freeTextEditor'));
+      await frame.locator('#editorUndoButton').click();
+      await frame.locator('.freeTextEditor').focus();
+      assert.deepEqual(await size(14), start);
+      await frame.locator('#editorUndoButton').click();
+      await settled(frame);
+      assert.deepEqual(await rows(frame), big, 'Annulla riporta corpo e righe');
+      await tool(frame,'editorFreeTextButton',false);
+    });
+
+    await t.test('corpo cambiato su note riaperte, corrette o spostate', async () => {
+      const frame = await open('corrette');
+      await tool(frame,'editorFreeTextButton',true);
+      const values = frame => frame.evaluate(() => [...PDFViewerApplication.pdfDocument.annotationStorage.serializable.map?.values() ?? []].filter(v => v.value).map(v => [v.value, ...v.rect]));
+      const resize = (frame, value) => frame.evaluate(value => PDFViewerApplication.eventBus.dispatch('switchannotationeditorparams',{source:window,type:11,value}), value);
+      const pick = async frame => {
+        await frame.locator('.freeTextEditor').focus();
+        await frame.waitForFunction(() => document.querySelectorAll('.selectedEditor').length === 1);
+      };
+      // L'a capo scritto con Maiusc+Invio resta nel testo della riga: non deve raddoppiare.
+      await note(frame,'corrette',200,560);
+      await page.keyboard.type('Una nota che sta tutta in una riga sola');
+      await page.keyboard.press('Shift+Enter');
+      await page.keyboard.type('seconda riga');
+      await confirm(frame);
+      await pick(frame);
+      await page.keyboard.press('Enter');
+      await frame.waitForFunction(() => document.activeElement?.matches('.internal[contenteditable="true"]'));
+      await page.keyboard.press('Control+End');
+      await page.keyboard.type('!');
+      await confirm(frame);
+      const text = 'Una nota che sta tutta in una riga sola\nseconda riga!';
+      for (const size of [30,50,14]) await resize(frame,size);
+      assert.equal((await values(frame))[0][0], text, 'nessuna riga vuota in più');
+
+      // Riaperta dal PDF, PDF.js le dà spazi non divisibili: le parole restano intere.
+      const bytes = Buffer.from(await frame.evaluate(async () => {
+        const bytes = await PDFViewerApplication.pdfDocument.saveDocument();
+        return btoa(Array.from(bytes, b => String.fromCharCode(b)).join(''));
+      }),'base64');
+      await tool(frame,'editorFreeTextButton',false);
+      const again = await open('riaperta', bytes);
+      await tool(again,'editorFreeTextButton',true);
+      await pick(again);
+      await resize(again,34);
+      const lines = (await values(again))[0][0].split('\n');
+      assert.ok(lines.length > 2, 'va a capo: ' + JSON.stringify(lines));
+      assert.deepEqual(lines.flatMap(line => line.split(' ')), text.split(/\s/), 'nessuna parola spezzata');
+      await resize(again,12);
+      assert.equal((await values(again))[0][0], text, 'le righe si riuniscono');
+
+      // Spostata a sinistra ha più spazio: il riquadro salvato contiene tutta la riga.
+      await pick(again);
+      await page.keyboard.press('Delete');
+      await again.waitForFunction(() => !document.querySelector('.freeTextEditor'));
+      await tool(again,'editorFreeTextButton',false);
+      await tool(again,'editorFreeTextButton',true);
+      await note(again,'riaperta',400,460);
+      await page.keyboard.type('Una nota breve');
+      await confirm(again);
+      await pick(again);
+      for (let i = 0; i < 34; i++) await page.keyboard.press('Control+ArrowLeft');
+      await resize(again,34);
+      const [value, left, bottom, right, top] = (await values(again)).at(-1);
+      assert.equal(value, 'Una nota breve');
+      const need = helvetica.widthOfTextAtSize(value,34);
+      assert.ok(right - left > need && top - bottom < 34 * 2, `riquadro ${[right - left, top - bottom].map(Math.round)}, testo ${Math.round(need)}`);
+      await tool(again,'editorFreeTextButton',false);
+    });
+
+    await t.test('pagina ruotata: nota scritta prima e dopo la rotazione', async () => {
+      const frame = await open('ruotata');
+      await tool(frame,'editorFreeTextButton',true);
+      const resize = async (value, label) => {
+        await frame.evaluate(value => PDFViewerApplication.eventBus.dispatch('switchannotationeditorparams',{source:window,type:11,value}), value);
+        await inside(frame,label);
+        return editors(frame).last().evaluate(box => [...box.childNodes].map(line => line.textContent));
+      };
+      const whole = 'Una nota che non arriva al bordo', all = whole.split(' ');
+      const check = (lines, label) => {
+        assert.ok(lines.length > 1, label + ': va a capo');
+        assert.deepEqual(lines.flatMap(line => line.split(' ')), all, label + ': parole intere');
+      };
+      const write = async (x, y) => {
+        await note(frame,'ruotata',x,y);
+        await page.keyboard.type(whole);
+        await confirm(frame);
+        await frame.waitForFunction(() => document.querySelectorAll('.selectedEditor').length === 1);
+        assert.deepEqual(await editors(frame).last().evaluate(box => [...box.childNodes].map(line => line.textContent)), [whole]);
+      };
+      // Il livello delle annotazioni è pronto solo dopo il nuovo disegno della pagina.
+      const rotate = async angle => {
+        await frame.evaluate(angle => new Promise(done => {
+          PDFViewerApplication.eventBus.on('annotationeditorlayerrendered', done, {once:true});
+          PDFViewerApplication.pdfViewer.pagesRotation = angle;
+        }), angle);
+        assert.equal(await frame.locator('.annotationEditorLayer').getAttribute('data-main-rotation'), String(angle));
+        // La nota ruotata può aver fatto scorrere la vista: si torna in cima.
+        await frame.evaluate(() => document.getElementById('viewerContainer').scrollTo(0,0));
+        await settled(frame);
+      };
+      // PDF.js ordina i riquadri per posizione: ogni nota si toglie, così ne resta una sola.
+      const remove = async () => {
+        await frame.locator('.freeTextEditor').focus();
+        await page.keyboard.press('Delete');
+        await frame.waitForFunction(() => !document.querySelector('.freeTextEditor'));
+      };
+      for (const [angle, x, y] of [[90,100,420],[180,350,300],[270,500,380]]) {
+        await write(300,600);
+        await rotate(angle);
+        await frame.locator('.freeTextEditor').focus();
+        await frame.waitForFunction(() => document.querySelectorAll('.selectedEditor').length === 1);
+        check(await resize(30,'nota ruotata con la pagina ' + angle), 'nota ruotata con la pagina ' + angle);
+        await remove();
+        await frame.evaluate(() => document.getElementById('viewerContainer').scrollTo(0,0));
+        await settled(frame);
+        await write(x,y);
+        check(await resize(34,'nota scritta sulla pagina ruotata ' + angle), 'nota scritta sulla pagina ruotata ' + angle);
+        await remove();
+        await rotate(0);
+      }
+      await tool(frame,'editorFreeTextButton',false);
     });
 
     await t.test('PDF salvato e riaperto', async () => {

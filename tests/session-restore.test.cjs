@@ -404,3 +404,98 @@ if (process.env.PDF_TEST_DESKTOP) test('Ripristino differito · Windows x64',{ti
     assert.equal(await page.locator('iframe').count(),1);
   } finally { step.report(); }
 });
+
+// Dopo un arresto improvviso i processi rimasti tengono bloccato l'archivio
+// per qualche istante: le prime aperture di IndexedDB falliscono.
+async function savedPdf(page, home) {
+  await page.goto(home);
+  await page.waitForFunction(() => typeof document.querySelector('#files')?.onchange === 'function');
+  await addPdf(page,'salvato.pdf');
+}
+async function addPdf(page, name) {
+  await page.locator('#files').setInputFiles({name,mimeType:'application/pdf',buffer:Buffer.from(original)});
+  await page.locator('iframe[title="'+name+'"]').contentFrame().locator('.page[data-loaded=true] canvas').first().waitFor();
+  await page.waitForFunction(async name => (await import('./session.js')).documentNames().then(names => [...names.values()].includes(name)),name);
+}
+for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
+  test('Archivio bloccato all\'avvio · '+engine,{timeout:60000},async t => {
+    const type = {firefox,webkit}[engine] || chromium;
+    const browser = await type.launch(type === chromium ? {channel:engine} : {});
+    t.after(() => browser.close());
+    const context = await browser.newContext({serviceWorkers:'block'});
+    const page = await context.newPage();
+    page.setDefaultTimeout(15000);
+    await savedPdf(page,url);
+    await page.addInitScript(() => {
+      if (window !== top) return;
+      const open = IDBFactory.prototype.open;
+      window.failures = 0;
+      IDBFactory.prototype.open = function(...args) {
+        const {name,times} = JSON.parse(sessionStorage.getItem('guasto')) || {times:0};
+        if (failures >= times) return open.apply(this,args);
+        failures++;
+        const request = {error:new DOMException('Internal error opening backing store',name)};
+        setTimeout(() => request.onerror());
+        return request;
+      };
+    });
+    const reopen = async guasto => {
+      await page.evaluate(guasto => sessionStorage.setItem('guasto',JSON.stringify(guasto)),guasto);
+      await page.reload();
+    };
+    await reopen({name:'UnknownError',times:3});
+    await page.getByRole('tab',{name:'salvato.pdf'}).waitFor();
+    assert.equal(await page.evaluate(() => failures),3);
+    assert.equal(await page.locator('#message').textContent(),'');
+    await addPdf(page,'nuovo.pdf');
+    await reopen({times:0});
+    await page.getByRole('tab',{name:'nuovo.pdf'}).waitFor();
+    assert.deepEqual(await page.getByRole('tab').allTextContents(),['salvato.pdf','nuovo.pdf']);
+    // Un errore definitivo viene segnalato al primo tentativo.
+    await reopen({name:'InvalidStateError',times:1});
+    await page.waitForFunction(() => document.getElementById('message').textContent.startsWith('La sessione locale non è disponibile'));
+    // L'archivio torna leggibile: i nuovi documenti vengono salvati comunque.
+    await addPdf(page,'dopo.pdf');
+    // Se l'archivio resta illeggibile, dopo l'attesa iniziale ogni operazione
+    // prova una volta sola: chiudere una scheda non attende altri 10 secondi.
+    await reopen({name:'UnknownError',times:1e9});
+    await page.waitForFunction(() => document.getElementById('message').textContent.startsWith('La sessione locale non è disponibile'));
+    assert.equal(await page.evaluate(async () => {
+      const before = failures;
+      await (await import('./session.js')).documentNames().catch(() => {});
+      return failures - before;
+    }),1);
+  });
+}
+if (process.env.PDF_TEST_DESKTOP) test('Archivio bloccato all\'avvio · Windows x64',{timeout:60000},async t => {
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(),'pdf-session-lock-'));
+  const options = {executablePath:path.resolve('release/PDF Reader-win-'+process.arch+'/PDF Reader.exe'),args:['--user-data-dir='+profile],
+    env:{...process.env,PDF_TEST_BACKGROUND:'1'}};
+  let app = await _electron.launch(options), lock;
+  t.after(async () => {lock?.kill();await app.close();await fs.rm(profile,{recursive:true,force:true,maxRetries:5});});
+  await savedPdf(await app.firstWindow(),'reader://local/');
+  await app.close();
+  // Lo stesso file che i processi figli tengono bloccato dopo l'arresto del
+  // principale. Node non apre file in uso esclusivo: lo fa PowerShell.
+  const file = path.join(profile,'IndexedDB','reader_local_0.indexeddb.leveldb','LOCK');
+  lock = require('node:child_process').spawn('powershell.exe',['-NoProfile','-NonInteractive','-Command',
+    "$f = [IO.File]::Open('"+file.replaceAll("'","''")+"','Open','ReadWrite','None'); 'bloccato'; [Console]::In.ReadLine() | Out-Null; $f.Close()"],
+  {cwd:os.tmpdir(),windowsHide:true,stdio:['pipe','pipe','inherit']});
+  assert.match(String(await new Promise((ok,fail) => {lock.stdout.once('data',ok);lock.once('exit',fail);})),/bloccato/);
+  app = await _electron.launch(options);
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(15000);
+  await page.waitForFunction(() => typeof document.querySelector('#files')?.onchange === 'function');
+  // Le aperture sono servite in ordine: quando fallisce questa, è fallita
+  // anche quella dell'app.
+  const failure = await page.evaluate(() => new Promise(resolve => {
+    const request = indexedDB.open('pdf-reader-session');
+    request.onsuccess = () => {request.result.close();resolve('aperto');};
+    request.onerror = () => resolve(request.error.name);
+  }));
+  assert.equal(failure,'UnknownError','il blocco del file impedisce davvero l\'apertura');
+  assert.equal(await page.getByRole('tab').count(),0);
+  lock.stdin.end('\n');
+  await page.getByRole('tab',{name:'salvato.pdf'}).waitFor();
+  await addPdf(page,'nuovo.pdf');
+});

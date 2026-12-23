@@ -18,12 +18,14 @@ const TEXT = {color:'#1f6fd1', size:24};
 const EXISTING = [0,0,1]; // tratto blu già presente nel primo PDF
 let server, files = {};
 
-async function pdf(title, existingInk) {
+async function pdf(title, existingInk, circles = 0) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const page = doc.addPage([600,800]);
   page.drawText('Evidenziazione',{x:60,y:700,size:28,font,color:rgb(0,0,0)});
   page.drawText(title,{x:60,y:640,size:20,font});
+  // Pagina lenta da disegnare.
+  for (let i = 0; i < circles; i++) page.drawCircle({x:20 + i % 80 * 7,y:20 + Math.floor(i / 80) * 6,size:3,color:rgb(0.9,0.9,1)});
   if (existingInk) {
     const annot = doc.context.obj({
       Type:'Annot', Subtype:'Ink', Rect:[300,100,500,200], C:EXISTING, CA:1,
@@ -35,7 +37,8 @@ async function pdf(title, existingInk) {
 }
 
 before(async () => {
-  for (const name of ['uno','due','tre','quattro','cinque','sei']) files[name] = await pdf('Documento ' + name, name === 'uno');
+  for (const name of ['uno','due','tre','quattro','cinque','sei','sette','otto','nove']) files[name] = await pdf('Documento ' + name, ['uno','nove'].includes(name));
+  files.dieci = await pdf('Documento dieci', true, 4000);
   server = spawn(process.execPath,['serve.cjs'],{env:{...process.env,PORT:port},windowsHide:true});
   await new Promise((resolve,reject) => {server.stdout.once('data',resolve);server.once('exit',reject);server.once('error',reject);});
 });
@@ -87,11 +90,13 @@ for (const engine of engines) {
       const desktop = engine === 'windows';
       const session = desktop
         ? await _electron.launch({executablePath:path.resolve('release/PDF Reader-win-'+process.arch+'/PDF Reader.exe'),args:['--user-data-dir='+profile]})
-        : await type.launchPersistentContext(profile,{headless:true,viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
+        : await type.launchPersistentContext(profile,{headless:true,serviceWorkers:'block',viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
       if (desktop) {
         const child = session.process();
         t.after(() => { if (child.exitCode === null && !child.killed) child.kill(); });
       }
+      // Una prova fallita a metà non lascia il browser aperto (bloccherebbe la fine del file).
+      else t.after(() => session.close().catch(() => {}));
       const page = desktop ? await session.firstWindow() : session.pages()[0] || await session.newPage();
       if (init && !desktop) await page.context().addInitScript(init);
       page.setDefaultTimeout(Number(process.env.PDF_STYLE_TIMEOUT || 15000));
@@ -290,6 +295,103 @@ for (const engine of engines) {
       assert.deepEqual(ink.map(a => [hex(a.color),a.width]).sort(),[['#00aa00',2],[INK.color,INK.thickness]].sort(),
         'il tratto selezionato cambia, il nuovo usa lo stile ricordato');
       assert.deepEqual(await stored(),{ink:INK,highlight:{color:HIGHLIGHT},freetext:TEXT});
+      assert.deepEqual(errors,[]);
+      await close();
+    });
+
+    await t.test('penna: lo stile scelto dopo un tratto vale per il tratto successivo', async () => {
+      ({close, page, errors} = await launch());
+      const RED = {color:'#d01010',thickness:3,opacity:1}, GREEN = {color:'#00aa00',thickness:9,opacity:0.6}, BLUE = {color:'#1040d0',thickness:5,opacity:0.8};
+      const inks = async frame => (await saved(frame)).filter(a => a.type === 'Ink').map(a => [hex(a.color),a.width,Math.round(a.opacity * 100) / 100]);
+      const want = (...styles) => styles.map(s => [s.color,s.thickness,s.opacity]);
+      const frame = await open('sette');
+      await tool(frame,'editorInkButton',true);
+      await setInk(frame,RED);
+      await draw(frame,'sette',590);
+      // Dopo una pausa recovery.js chiude la sessione di disegno e PDF.js lascia selezionato il tratto.
+      await frame.waitForFunction(() => document.querySelectorAll('.selectedEditor').length === 1);
+      await setInk(frame,GREEN);
+      assert.deepEqual((await stored()).ink,GREEN,'la scelta è ricordata');
+      await draw(frame,'sette',510);
+      // Senza pausa: la sessione di disegno può essere ancora aperta.
+      await setInk(frame,BLUE);
+      await draw(frame,'sette',430);
+      await frame.waitForFunction(() => document.querySelectorAll('.inkEditor').length === 3 && document.querySelectorAll('.selectedEditor').length === 1);
+      assert.deepEqual(await inks(frame),want(RED,GREEN,BLUE),'ogni tratto conserva il proprio stile');
+      // Un clic sul tratto appena disegnato è una selezione voluta: la scelta modifica quel tratto.
+      await frame.locator('.inkEditor.selectedEditor').click({force:true});
+      await setInk(frame,INK);
+      assert.deepEqual((await inks(frame)).sort(),want(RED,GREEN,INK).sort(),'cambia solo il tratto selezionato con un clic');
+      assert.deepEqual((await stored()).ink,BLUE,'la preferenza non cambia');
+      const next = await open('otto');
+      await tool(next,'editorInkButton',true);
+      await draw(next,'otto',520);
+      await next.waitForFunction(() => document.querySelectorAll('.selectedEditor').length === 1);
+      assert.deepEqual(await inks(next),want(BLUE),'il documento successivo parte dall\'ultima scelta');
+      // Ctrl+A è una selezione voluta anche con il focus su un controllo della barra.
+      await next.locator('#editorInkThickness').focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await control(next,'editorInkThickness',2);
+      assert.deepEqual(await inks(next),want({...BLUE,thickness:2}),'cambia il tratto selezionato con Ctrl+A');
+      assert.deepEqual((await stored()).ink,BLUE,'la preferenza resta');
+      await tool(next,'editorInkButton',false);
+      assert.deepEqual(errors,[]);
+      await close();
+    });
+
+    // Il documento ha già un tratto: allo spegnimento PDF.js ridisegna la pagina e rimette il
+    // fuoco sul tratto nuovo, che riaccendeva lo strumento.
+    await t.test('penna spenta subito dopo un tratto: resta spenta', async () => {
+      ({close, page, errors} = await launch());
+      const frame = await open('nove');
+      await tool(frame,'editorInkButton',true);
+      await draw(frame,'nove',520);
+      await frame.evaluate(() => { PDFViewerApplication.eventBus.on('pagerendered',() => { window.redrawn = true; },{once:true}); });
+      await tool(frame,'editorInkButton',false);
+      await frame.waitForFunction(() => window.redrawn);
+      await page.waitForTimeout(300);
+      assert.equal(await frame.evaluate(() => PDFViewerApplication.pdfViewer.annotationEditorMode),0,'la penna resta spenta');
+      assert.equal(await frame.locator('.inkEditor').count(),1,'il tratto resta');
+      assert.deepEqual(errors,[]);
+      await close();
+    });
+
+    // Come sopra, ma l'utente continua a lavorare mentre la pagina si ridisegna.
+    await t.test('penna spenta e subito un clic, Trova o un\'area', async () => {
+      ({close, page, errors} = await launch());
+      const frame = await open('dieci');
+      const mode = () => frame.evaluate(() => PDFViewerApplication.pdfViewer.annotationEditorMode);
+      const penOff = async y => {
+        await tool(frame,'editorInkButton',true);
+        await draw(frame,'dieci',y);
+        await frame.evaluate(() => { window.redrawn = false; PDFViewerApplication.eventBus.on('annotationeditorlayerrendered',() => { window.redrawn = true; },{once:true}); });
+        await frame.locator('#editorInkButton').click();
+      };
+      const settled = async label => {
+        await frame.waitForFunction(() => window.redrawn);
+        await page.waitForTimeout(300);
+        assert.equal(await mode(),0,label);
+      };
+      await penOff(560);
+      const point = await at(frame,'dieci',480,480);
+      await page.mouse.click(...point);
+      await settled('clic sulla pagina: la penna resta spenta');
+      await penOff(480);
+      await page.keyboard.press('ControlOrMeta+f');
+      await page.keyboard.type('Documento');
+      await settled('Trova: la penna resta spenta');
+      assert.deepEqual(await frame.evaluate(() => [document.activeElement.id,document.getElementById('findInput').value]),['findInput','Documento'],'il campo Trova conserva fuoco e testo');
+      await page.keyboard.press('Escape');
+      await penOff(400);
+      await frame.locator('#editorAreaHighlightButton').click();
+      const a = await at(frame,'dieci',320,600), b = await at(frame,'dieci',480,540);
+      await page.mouse.move(...a);
+      await page.mouse.down();
+      await page.mouse.move(...b,{steps:4});
+      await page.mouse.up();
+      await frame.waitForFunction(() => document.querySelectorAll('.highlightEditor').length === 1);
+      await settled('area: nessuno strumento di PDF.js resta acceso');
+      assert.equal(await frame.locator('.inkEditor').count(),3,'i tratti restano');
       assert.deepEqual(errors,[]);
       await close();
     });

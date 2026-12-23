@@ -46,15 +46,16 @@ test('Sottolineatura: segmenti, QuadPoints e sottotipo', async () => {
   assert.ok(r180.y + r180.height < 0.2 + 0.1 * 0.3, 'a 180° segmento in alto');
   assert.deepEqual([...quadPoints([box], [0, 0], [600, 800])].map(Math.round), [60,640,300,640,60,560,300,560]);
 
-  const before = '1 0 obj\n<< /Type /Annot /Subtype /Highlight /Rect [0 0 1 1] /T (Mario) >>\nendobj\n'
-    + '2 0 obj\n<< /Type /Annot /Subtype /Highlight /CA 1 /T (' + tag('underline') + ') /AP << /N 3 0 R>>>>\nendobj\n'
-    + '4 0 obj\n<< /Type /Annot /Subtype /Highlight /T (' + tag('strikeout') + ')>>\nendobj\nxref';
+  const quads = kind => '/QuadPoints [1 2 3 4 5 6 7 8 ' + tag(kind).join(' ') + ']';
+  const before = '1 0 obj\n<< /Type /Annot /Subtype /Highlight /Rect [0 0 1 1] /QuadPoints [1 2 3 4 5 6 7 8] /T (Mario) >>\nendobj\n'
+    + '2 0 obj\n<< /Type /Annot /Subtype /Highlight ' + quads('underline') + ' /CA 1 /AP << /N 3 0 R>>>>\nendobj\n'
+    + '4 0 obj\n<< /Type /Annot /Subtype /Highlight ' + quads('strikeout') + '>>\nendobj\nxref';
   const after = Buffer.from(retype(Uint8Array.from(Buffer.from(before,'latin1')))).toString('latin1');
   assert.equal(after.length, before.length, 'stessa lunghezza: la tabella xref resta valida');
   assert.match(after, /1 0 obj\n<< \/Type \/Annot \/Subtype \/Highlight .*\(Mario\)/, 'le evidenziazioni restano');
-  assert.match(after, /2 0 obj\n<< \/Type \/Annot \/Subtype \/Underline \/CA 1 +\/AP/);
-  assert.match(after, /4 0 obj\n<< \/Type \/Annot \/Subtype \/StrikeOut +>>/);
-  assert.ok(!after.includes('PDFReader'), 'contrassegno tolto');
+  assert.match(after, /2 0 obj\n<< \/Type \/Annot \/Subtype \/Underline \/QuadPoints \[1 2 3 4 5 6 7 8 +\] \/CA 1 \/AP/);
+  assert.match(after, /4 0 obj\n<< \/Type \/Annot \/Subtype \/StrikeOut \/QuadPoints \[1 2 3 4 5 6 7 8 +\]>>/);
+  assert.ok(!after.includes(String(tag('underline')[0])), 'contrassegno tolto');
 });
 
 // Annotazioni di una pagina del PDF, lette con pdf-lib.
@@ -81,6 +82,8 @@ function covers(quad, [text, baseline], label) {
   assert.ok(Math.abs(x1 - 60) < 3 && Math.abs(x2 - (60 + width)) < 3, `${label}: da 60 a ${(60 + width).toFixed(1)}, trovato ${x1.toFixed(1)}–${x2.toFixed(1)}`);
   assert.ok(y1 < baseline - 2 && y2 > baseline + SIZE * 0.6 && y2 - y1 < SIZE * 1.6, `${label}: altezza della riga ${y1.toFixed(1)}–${y2.toFixed(1)}`);
 }
+
+const PASSWORD = 'prova-offline-43'; // tests/privacy-password.pdf, come in privacy.test.cjs
 
 const engines = (process.env.PDF_TEST_ENGINES || 'msedge').split(',');
 if (process.env.PDF_TEST_DESKTOP) engines.push('windows');
@@ -177,7 +180,8 @@ for (const engine of engines) {
       await frame.evaluate(() => { PDFViewerApplication.pdfViewer.currentPageNumber = 2; });
       const target = frame.locator('.page[data-page-number="2"] .textLayer span', {hasText:ROTATED[0]}).first();
       await target.waitFor();
-      assert.equal(await frame.locator('#editorStrikeOutButton').isDisabled(), true, 'senza selezione il pulsante è spento');
+      // Senza selezione il pulsante è spento (selectionchange arriva dopo removeAllRanges).
+      await frame.locator('#editorStrikeOutButton[disabled]').waitFor();
       await target.evaluate(el => {
         const range = document.createRange();
         range.selectNodeContents(el);
@@ -269,6 +273,57 @@ for (const engine of engines) {
         assert.equal(outside, 0, `pagina ${pageNumber}: nessun pixel fuori posto`);
       }
       assert.equal(result.shown.underline, 1, 'sottolineatura mostrata dal visualizzatore');
+    });
+
+    await t.test('selezione su due pagine: il pulsante spento spiega perché', async () => {
+      const wide = await open('due-pagine', source);
+      const button = wide.locator('#editorUnderlineButton');
+      const usual = await button.getAttribute('title');
+      const last = wide.locator('.page[data-page-number="1"] .textLayer span', {hasText:LINES[1][0]}).first();
+      const next = wide.locator('.page[data-page-number="2"] .textLayer span', {hasText:ROTATED[0]}).first();
+      await next.waitFor({state:'attached'});
+      await last.evaluate((from, to) => getSelection().setBaseAndExtent(from.firstChild, 0, to.firstChild, 5), await next.elementHandle());
+      await wide.waitForFunction(usual => document.getElementById('editorUnderlineButton').title !== usual, usual, {timeout:5000});
+      assert.match(await button.getAttribute('title'), /una pagina alla volta/);
+      assert.match(await wide.locator('#editorStrikeOutButton').getAttribute('title'), /una pagina alla volta/);
+      assert.equal(await button.isDisabled(), true);
+      // Con la selezione in una pagina il pulsante torna acceso, con il titolo di sempre.
+      await last.evaluate(el => getSelection().selectAllChildren(el));
+      await wide.locator('#editorUnderlineButton:not([disabled])').waitFor();
+      assert.equal(await button.getAttribute('title'), usual);
+    });
+
+    await t.test('PDF protetto da password: sottotipi standard e nessun contrassegno', async () => {
+      const unlock = async (name, buffer) => {
+        await page.locator('#files').setInputFiles({name:name + '.pdf',mimeType:'application/pdf',buffer});
+        const prompt = page.frameLocator(`iframe[title="${name}.pdf"]`).locator('#passwordDialog[open] input[type=password]');
+        await prompt.fill(PASSWORD);
+        await prompt.press('Enter');
+        return frameOf(name);
+      };
+      const locked = await unlock('protetto', await fs.readFile(path.resolve('tests/privacy-password.pdf')));
+      for (const [id, want] of [['editorUnderlineButton', {underline:1, strikeout:0}], ['editorStrikeOutButton', {underline:1, strikeout:1}]]) {
+        await span(locked, 'Documento protetto offline').evaluate(el => getSelection().selectAllChildren(el));
+        await locked.locator(`#${id}:not([disabled])`).click();
+        await expect(locked, {...want, highlight:0}, id);
+        await locked.waitForFunction(() => PDFViewerApplication.pdfViewer.annotationEditorMode === 0);
+      }
+      const bytes = await save(locked), text = bytes.toString('latin1');
+      const {tag} = await import(pathToFileURL(path.resolve('web/markup.js')).href);
+      assert.ok(text.includes('/Encrypt '), 'il PDF salvato resta cifrato');
+      assert.ok(!text.includes('/Subtype /Highlight') && !text.includes(String(tag('underline')[0])), 'nessuna evidenziazione, nessun contrassegno');
+      const reopened = await unlock('protetto-salvato', bytes);
+      const read = await reopened.evaluate(async () => (await (await PDFViewerApplication.pdfDocument.getPage(1)).getAnnotations())
+        .map(a => ({type:a.subtype, author:a.titleObj?.str || '', quads:a.quadPoints?.length, date:a.creationDate || ''})));
+      assert.deepEqual(read.map(({date, ...a}) => a), [{type:'Underline', author:'', quads:8}, {type:'StrikeOut', author:'', quads:8}]);
+      for (const {date} of read) assert.match(date, /^D:\d{14}/, 'la data cifrata resta leggibile');
+      // Senza modifiche in sospeso: al ricaricamento WebKit segnala come errore una seconda scheda
+      // che chiede conferma.
+      await page.locator('#tabs [role="tab"]', {hasText:/^protetto\.pdf/}).click();
+      for (const want of [{underline:1, strikeout:0}, {underline:0, strikeout:0}]) {
+        await locked.locator('#editorUndoButton').click();
+        await expect(locked, want, 'annotazione annullata');
+      }
     });
 
     await t.test('bozza confermata e recuperata', async () => {

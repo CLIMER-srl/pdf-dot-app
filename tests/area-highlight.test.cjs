@@ -101,7 +101,7 @@ for (const engine of engines) {
     t.after(() => fs.rm(profile,{recursive:true,force:true}).catch(() => {}));
     const launch = () => desktop
       ? _electron.launch({executablePath:path.resolve('release/PDF Reader-win-'+process.arch+'/PDF Reader.exe'),args:['--user-data-dir='+profile]})
-      : type.launchPersistentContext(profile,{headless:true,viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
+      : type.launchPersistentContext(profile,{headless:true,serviceWorkers:'block',viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
     const close = async session => {
       if (!desktop) return session.close();
       const child = session.process();
@@ -292,6 +292,50 @@ for (const engine of engines) {
         assert.ok(r.ink > 500, `inchiostro leggibile sotto l'area (pagina ${r.n}): ${JSON.stringify(r)}`);
         assert.ok(r.outsideTinted === 0 && r.outsideWhite > 100, `bordo dell'area al punto scelto (pagina ${r.n}): ${JSON.stringify(r)}`);
       }
+    });
+
+    await t.test('scorrimento e zoom durante il trascinamento', async () => {
+      const lungo = await open('scorrimento', other);
+      const scrollTop = () => lungo.evaluate(() => document.getElementById('viewerContainer').scrollTop);
+      // Rettangolo disegnato, in punti PDF, dopo il ridisegno dovuto allo scorrimento o allo zoom.
+      const drafted = (n, expected) => lungo.waitForFunction(([n, expected]) => {
+        const draft = document.querySelector('.areaHighlightDraft')?.getBoundingClientRect();
+        if (!draft) return false;
+        const {div, viewport} = PDFViewerApplication.pdfViewer.getPageView(n - 1), r = div.getBoundingClientRect(), k = viewport.width / div.clientWidth;
+        const point = (x, y) => viewport.convertToPdfPoint((x - r.left - div.clientLeft) * k, (y - r.top - div.clientTop) * k);
+        const now = [...point(draft.left, draft.bottom), ...point(draft.right, draft.top)];
+        return now.every((v, i) => Math.abs(v - expected[i]) <= 1.5);
+      }, [n, expected], {timeout:5000}).then(() => true, () => false);
+      const under = async (n, [x, y]) => {
+        const box = await page.locator('iframe[title="scorrimento.pdf"]').boundingBox();
+        return lungo.evaluate(([n, x, y]) => {
+          const {div, viewport} = PDFViewerApplication.pdfViewer.getPageView(n - 1), r = div.getBoundingClientRect(), k = viewport.width / div.clientWidth;
+          return viewport.convertToPdfPoint((x - r.left - div.clientLeft) * k, (y - r.top - div.clientTop) * k);
+        }, [n, x - box.x, y - box.y]);
+      };
+      await lungo.locator('#editorAreaHighlightButton').click();
+      const start = [100, 700], a = await at(lungo, 'scorrimento', 1, ...start), b = [a[0] + 200, a[1] + 100];
+      await page.mouse.move(...a);
+      await page.mouse.down();
+      await page.mouse.move(...b, {steps:4});
+      const before = await scrollTop();
+      await page.mouse.wheel(0, 200);
+      await lungo.waitForFunction(before => document.getElementById('viewerContainer').scrollTop > before + 199, before); // Firefox: frazioni di pixel
+      const scrolled = await under(1, b);
+      assert.ok(scrolled[1] < 550, 'la pagina è scorsa sotto il puntatore: ' + scrolled);
+      assert.ok(await drafted(1, [start[0], scrolled[1], scrolled[0], start[1]]), 'il rettangolo segue la pagina, senza muovere il puntatore');
+      // Anche lo zoom ridisegna la pagina: l'angolo di partenza resta sullo stesso punto.
+      await lungo.evaluate(() => { PDFViewerApplication.pdfViewer.currentScaleValue = '1.5'; });
+      await lungo.waitForFunction(() => PDFViewerApplication.pdfViewer.currentScale === 1.5);
+      const end = await under(1, b);
+      const box = [Math.min(start[0], end[0]), Math.min(start[1], end[1]), Math.max(start[0], end[0]), Math.max(start[1], end[1])];
+      assert.ok(await drafted(1, box), 'rettangolo dopo lo zoom');
+      await page.mouse.up();
+      await expectCount(lungo, 1, 'area con scorrimento e zoom');
+      const [[saved]] = await annotations(await save(lungo));
+      same(quadBounds(saved.quads), box, 'QuadPoints dopo scorrimento e zoom');
+      await page.keyboard.press('Control+z');
+      await expectCount(lungo, 0, 'Ctrl+Z');
     });
 
     await t.test('bozza confermata e recuperata', async () => {

@@ -115,7 +115,8 @@ for (const engine of engines) {
       assert.deepEqual(unexpected, []);
     }
 
-    await page.setInputFiles('#files', path.join(__dirname, 'privacy-password.pdf'));
+    // Contenuto invece del percorso: WebKit di Playwright per Windows a volte non legge un file dato come percorso (NotFoundError).
+    await page.setInputFiles('#files', {name:'privacy-password.pdf', mimeType:'application/pdf', buffer:await fs.readFile(path.join(__dirname, 'privacy-password.pdf'))});
     const locked = page.frameLocator('iframe[title="privacy-password.pdf"]');
     const prompt = locked.locator('#passwordDialog[open] input[type=password]');
     await prompt.fill('errata');

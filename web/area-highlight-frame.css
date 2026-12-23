@@ -24,14 +24,14 @@
   pointer-events: none;
 }
 /* Selezione da tastiera (compito 13): rettangolo con il colore dell'evidenziazione, bordo
-   continuo e anello di focus doppio, leggibile su fondo chiaro e scuro. */
+   continuo e anello di focus doppio, leggibile su fondo chiaro e scuro. Niente «multiply»: su
+   una pagina scura cancellerebbe anche bordo, anello e alone. */
 #areaHighlightKeyboard {
   position: absolute;
   z-index: 10;
   box-sizing: border-box;
   border: 2px solid rgb(0 0 0 / 0.85);
-  background: rgb(255 240 102 / 0.55);
-  mix-blend-mode: multiply;
+  background: rgb(255 240 102 / 0.35);
 }
 #areaHighlightKeyboard:focus { outline: 3px solid #0060df; outline-offset: 2px; box-shadow: 0 0 0 7px #fff; }
 #areaHighlightHint {
@@ -57,7 +57,7 @@
 /* Contrasto elevato: i colori di sistema sostituiscono sfondo e ombre, quindi bordo e
    anello di focus usano i colori di sistema, ben distinti dal contenuto della pagina. */
 @media (forced-colors: active) {
-  #areaHighlightKeyboard { border: 3px dashed Highlight; background: transparent; mix-blend-mode: normal; forced-color-adjust: none; }
+  #areaHighlightKeyboard { border: 3px dashed Highlight; background: transparent; forced-color-adjust: none; }
   #areaHighlightKeyboard:focus { outline: 3px solid CanvasText; outline-offset: 3px; box-shadow: none; }
   #areaHighlightHint { border-color: CanvasText; box-shadow: none; }
 }

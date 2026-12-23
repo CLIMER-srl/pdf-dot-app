@@ -17,9 +17,10 @@ import { t } from './language.js';
 // Agganci a PDF.js 6.5: eventi «annotationeditoruimanager», «switchannotationeditormode»;
 // uiManager.registerEditorTypes; AnnotationEditorLayer.deserialize e addOrRebuild con
 // i dati di InkEditor (paths.lines/points, rect, rotation); InkEditor._defaultDrawingOptions,
-// InkEditor.prototype.serialize (campo user → /T); pdfViewer.getPageView
-// (viewport.convertToPdfPoint); PDFDocumentProxy.saveDocument (dizionari in chiaro
-// nell'aggiornamento incrementale).
+// InkEditor.prototype.serialize (paths.points → /InkList) e InkEditor.deserialize;
+// pdfViewer.getPageView (viewport.convertToPdfPoint e convertToViewportPoint); eventi
+// «scalechanging», «rotationchanging», «pagerendered»; PDFDocumentProxy.saveDocument
+// (nell'aggiornamento incrementale nomi e numeri sono in chiaro, anche nei PDF cifrati).
 
 const FRAME_STYLE = typeof document === 'undefined' ? '' : new URL('shapes-frame.css', import.meta.url).href;
 const INK = 15; // AnnotationEditorType.INK di PDF.js 6.5
@@ -28,10 +29,7 @@ const SERIALIZE_PATCHED = Symbol('shapesSerialize');
 const SHAPE = Symbol('shapeKind');
 export const MIN_DRAG = 4; // pixel
 export const CLOSE_DISTANCE = 10; // pixel dal primo vertice per chiudere il poligono
-export const PREFIX = 'PDFReader:Shape:';
-// Spazio di riserva nel valore /T: la riscrittura del dizionario non cambia la sua lunghezza
-// (le posizioni della tabella xref restano valide).
-const PAD = 96;
+const DOUBLE_CLICK = 500; // millisecondi
 
 export const KINDS = {
   arrow: { subtype: 'Line', get label() { return t('Freccia', 'Arrow'); }, get hint() { return t('Freccia: trascina dal punto di partenza alla punta · Maiusc per angoli di 15° · Esc annulla', 'Arrow · Drag from tail to tip · Shift for 15° steps · Esc to cancel'); } },
@@ -40,7 +38,11 @@ export const KINDS = {
   polygon: { subtype: 'Polygon', get label() { return t('Poligono', 'Polygon'); }, get hint() { return t('Poligono: un clic per vertice · chiudi con un clic sul primo vertice, doppio clic o Invio · Backspace toglie l\'ultimo · Esc annulla', 'Polygon · Click to add a vertex · Click the first vertex, double-click or press Enter to finish · Backspace to undo · Esc to cancel'); } },
 };
 
-export const marker = kind => `${PREFIX}${kind}:${'-'.repeat(PAD)}`;
+// Contrassegno: una lista di numeri in più in fondo a /InkList. In un PDF cifrato le stringhe
+// non si riconoscono, i numeri sì. La riscrittura toglie tutta la /InkList, e la lunghezza del
+// contrassegno basta per le voci nuove: le posizioni della tabella xref restano valide.
+const MARK = -790416253;
+export const marker = kind => [MARK, Object.keys(KINDS).indexOf(kind), 0, 0, 0, 0];
 
 // Punta aperta della freccia: due segmenti che partono dalla punta, a ±25° dall'asta.
 export function arrowHead([x1, y1], [x2, y2], thickness) {
@@ -118,6 +120,15 @@ export function constrain(kind, [x1, y1], [x2, y2]) {
   return [x1 + Math.sign(dx || 1) * side, y1 + Math.sign(dy || 1) * side];
 }
 
+// Accorcia lo spostamento da «from» a «to» finché entra nel riquadro, senza cambiarne la direzione.
+export function shorten([x1, y1], [x2, y2], [left, top, right, bottom]) {
+  const dx = x2 - x1, dy = y2 - y1;
+  // Lungo un bordo lo spostamento trasversale non è zero esatto (sin di 180°): non deve annullare la forma.
+  const room = (d, from, min, max) => Math.abs(d) > 1e-6 ? ((d > 0 ? max : min) - from) / d : 1;
+  const k = Math.max(0, Math.min(1, room(dx, x1, left, right), room(dy, y1, top, bottom)));
+  return [x1 + dx * k, y1 + dy * k];
+}
+
 // Fine di un oggetto PDF a partire da «<<»: indice dopo il «>>» corrispondente.
 function dictEnd(text, start) {
   let depth = 0;
@@ -153,21 +164,23 @@ const entries = (kind, lists) => {
 // mantiene la sua lunghezza (spazi in coda), quindi la tabella xref resta valida.
 export function reshape(bytes) {
   const text = new TextDecoder('latin1').decode(bytes);
-  if (!text.includes('(' + PREFIX)) return bytes;
+  if (!text.includes(`[${MARK} `)) return bytes;
   const out = new Uint8Array(bytes);
-  for (const match of text.matchAll(/ \/T \(PDFReader:Shape:(\w+):-*\)/g)) {
-    const kind = match[1];
-    if (!KINDS[kind]) continue;
+  for (const match of text.matchAll(new RegExp(`\\[${MARK} (\\d)[ 0]*\\]`, 'g'))) {
+    const kind = Object.keys(KINDS)[match[1]];
+    if (!kind) continue;
     const objStart = text.lastIndexOf(' obj', match.index);
     const start = text.indexOf('<<', objStart);
     const end = start === -1 ? -1 : dictEnd(text, start);
     if (objStart === -1 || end < match.index) continue;
-    const dict = text.slice(start, end);
+    // Un carattere per byte: «latin1» di TextDecoder è windows-1252 e rovinerebbe le stringhe
+    // binarie (cifrate o UTF-16) riscritte qui sotto.
+    const dict = Array.from(bytes.subarray(start, end), byte => String.fromCharCode(byte)).join('');
     const ink = dict.match(/\/InkList \[(?:\s*\[[^\]]*\])*\s*\] ?/);
     if (!ink || !/\/Subtype \/Ink\b/.test(dict)) continue;
     const lists = inkLists(ink[0]);
     if (!lists.length || lists[0].length < (kind === 'polygon' ? 8 : 4)) continue;
-    let body = dict.replace(match[0], '').replace(ink[0], '')
+    let body = dict.replace(ink[0], '')
       .replace(/\/Subtype \/Ink\b/, `/Subtype /${KINDS[kind].subtype}${entries(kind, lists)}`);
     if (body.length > dict.length) continue; // non dovrebbe accadere: resta un'annotazione Ink valida
     body = body.slice(0, -2) + ' '.repeat(dict.length - body.length) + '>>';
@@ -190,11 +203,19 @@ function patchEditor(InkEditor) {
   const proto = InkEditor?.prototype;
   if (!proto || proto[SERIALIZE_PATCHED]) return;
   proto[SERIALIZE_PATCHED] = true;
-  const { serialize } = proto;
+  const { serialize } = proto, { deserialize } = InkEditor;
   proto.serialize = function (isForCopying = false) {
     const data = serialize.call(this, isForCopying);
-    if (data && !isForCopying && this[SHAPE] && data.paths) data.user = marker(this[SHAPE]);
+    if (!this[SHAPE] || !data?.paths) return data;
+    // Negli appunti va il tipo della forma, nel PDF il contrassegno.
+    if (isForCopying) data.readerShape = this[SHAPE];
+    else data.paths.points = [...data.paths.points, marker(this[SHAPE])];
     return data;
+  };
+  InkEditor.deserialize = async function (data, ...args) {
+    const editor = await deserialize.call(this, data, ...args);
+    if (editor && Object.hasOwn(KINDS, data.readerShape ?? '')) editor[SHAPE] = data.readerShape;
+    return editor;
   };
 }
 
@@ -219,7 +240,7 @@ async function attach(view) {
   const host = doc.getElementById('editorInk');
   if (!container || !host || doc.getElementById('editorShapes')) return;
 
-  let uiManager = null, InkEditor = null, kind = null, active = false, gesture = null;
+  let uiManager = null, InkEditor = null, kind = null, active = false, gesture = null, closed = null;
   const NS = 'http://www.w3.org/2000/svg';
 
   // Pulsante con menu delle quattro forme, dopo la penna.
@@ -340,9 +361,24 @@ async function attach(view) {
     const k = pageView.viewport.width / pageView.div.clientWidth;
     return pageView.viewport.convertToPdfPoint(x * k, y * k);
   };
+  const toPage = (pageView, [x, y]) => {
+    const k = pageView.viewport.width / pageView.div.clientWidth;
+    return pageView.viewport.convertToViewportPoint(x, y).map(v => v / k);
+  };
+  // Parte della pagina in cui un punto lascia visibile tutto lo spessore del tratto.
+  const inner = pageView => {
+    const { clientWidth, clientHeight } = pageView.div;
+    const m = style().thickness * pageView.viewport.scale * clientWidth / pageView.viewport.width / 2 + 1;
+    return [m, m, clientWidth - m, clientHeight - m];
+  };
+  const clamp = (pageView, [x, y]) => {
+    const [left, top, right, bottom] = inner(pageView);
+    return [Math.min(Math.max(x, left), right), Math.min(Math.max(y, top), bottom)];
+  };
 
   const preview = () => {
-    const { svg, path, points, current, pageView } = gesture;
+    const { svg, path, pageView } = gesture;
+    const points = gesture.points.map(p => toPage(pageView, p)), current = toPage(pageView, gesture.current);
     const { thickness, color, opacity } = style();
     const k = pageView.viewport.width / pageView.div.clientWidth;
     path.setAttribute('stroke', `rgb(${color.join(' ')})`);
@@ -356,7 +392,10 @@ async function attach(view) {
       // chiuderebbe il poligono.
       const closable = points.length >= 3, near = Math.hypot(current[0] - points[0][0], current[1] - points[0][1]) <= CLOSE_DISTANCE;
       svg.querySelector('.closing').setAttribute('d', points.length >= 2 ? `M${current.join(' ')} L${points[0].join(' ')}` : '');
-      svg.querySelector('circle').setAttribute('r', closable && near ? '7' : '4');
+      const dot = svg.querySelector('circle');
+      dot.setAttribute('cx', points[0][0]);
+      dot.setAttribute('cy', points[0][1]);
+      dot.setAttribute('r', closable && near ? '7' : '4');
       svg.classList.toggle('closable', closable);
     } else {
       const [[x1, y1], [x2, y2]] = all;
@@ -380,16 +419,13 @@ async function attach(view) {
     svg.classList.add('shapePreview');
     const path = doc.createElementNS(NS, 'path');
     svg.append(path);
-    const point = local(page, event.clientX, event.clientY);
+    // Punti PDF: zoom e rotazione possono cambiare a gesto in corso.
+    const point = toPdf(pageView, clamp(pageView, local(page, event.clientX, event.clientY)));
     if (kind === 'polygon') {
       const closing = doc.createElementNS(NS, 'path');
       closing.classList.add('closing');
       svg.append(closing);
-      const dot = doc.createElementNS(NS, 'circle');
-      dot.setAttribute('cx', point[0]);
-      dot.setAttribute('cy', point[1]);
-      dot.setAttribute('r', '4');
-      svg.append(dot);
+      svg.append(doc.createElementNS(NS, 'circle'));
     }
     page.append(svg);
     gesture = { kind, page, pageIndex, pageView, svg, path, pointerId: event.pointerId, points: [point], current: point };
@@ -400,11 +436,18 @@ async function attach(view) {
     gesture?.svg.remove();
     gesture = null;
   };
+  // PDF.js svuota la pagina quando la ridisegna: l'anteprima torna al suo posto.
+  const redraw = () => {
+    if (!gesture) return;
+    if (!gesture.svg.isConnected) gesture.page.append(gesture.svg);
+    preview();
+  };
+  for (const name of ['scalechanging', 'rotationchanging', 'pagerendered']) app.eventBus.on(name, redraw);
 
   // Crea l'editor della penna con la forma.
   const finish = async () => {
     const { kind: shape, pageIndex, pageView, points, current } = gesture;
-    const vertices = (shape === 'polygon' ? points : [points[0], current]).map(p => toPdf(pageView, p));
+    const vertices = shape === 'polygon' ? points : [points[0], current];
     cancel();
     const { color, thickness, opacity } = style();
     const layer = pageView.annotationEditorLayer?.annotationEditorLayer;
@@ -413,26 +456,44 @@ async function attach(view) {
     const editor = await layer.deserialize({
       annotationType: INK, color, thickness, opacity,
       paths: { lines, points: inkPoints }, rect,
-      rotation: layer.viewport.rotation, pageIndex,
+      rotation: layer.viewport.rotation, pageIndex, readerShape: shape,
     });
     if (!editor) return;
-    editor[SHAPE] = shape;
     // Alla prima aggiunta PDF.js registra da solo il passo di Annulla/Ripristina
     // (DrawingEditor.onceAdded → addUndoableEditor): uno solo per forma.
     layer.addOrRebuild(editor);
   };
 
-  const far = (a, b) => Math.abs(a[0] - b[0]) >= MIN_DRAG || Math.abs(a[1] - b[1]) >= MIN_DRAG;
+  const distance = (a, b) => {
+    const [[x1, y1], [x2, y2]] = [a, b].map(p => toPage(gesture.pageView, p));
+    return [x2 - x1, y2 - y1]; // pixel
+  };
+  const far = (a, b) => distance(a, b).some(d => Math.abs(d) >= MIN_DRAG);
   const track = event => {
+    const { pageView } = gesture;
     let point = local(gesture.page, event.clientX, event.clientY);
-    const from = gesture.points.at(-1);
-    if (event.shiftKey && gesture.kind !== 'polygon') point = constrain(gesture.kind, from, point);
-    gesture.current = point;
+    // Il trascinamento può uscire dalla pagina, la forma no. Con Maiusc si accorcia la distanza.
+    if (event.shiftKey && gesture.kind !== 'polygon') {
+      const from = toPage(pageView, gesture.points[0]);
+      point = shorten(from, constrain(gesture.kind, from, point), inner(pageView));
+    } else point = clamp(pageView, point);
+    gesture.current = toPdf(pageView, point);
     preview();
   };
 
   container.addEventListener('pointerdown', event => {
-    if (!active || !uiManager || (event.button !== 0 && event.pointerType === 'mouse')) return;
+    // Il secondo dito (isPrimary falso) non disegna.
+    if (!active || !uiManager || event.isPrimary === false || (event.button !== 0 && event.pointerType === 'mouse')) return;
+    // Seconda pressione del doppio clic che ha appena chiuso un poligono: non ne comincia un altro.
+    // (In pointerdown event.detail non conta i clic su tutti i motori.)
+    const again = closed && event.timeStamp - closed.timeStamp < DOUBLE_CLICK
+      && Math.hypot(event.clientX - closed.clientX, event.clientY - closed.clientY) <= CLOSE_DISTANCE;
+    closed = null;
+    if (again) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const page = event.target.closest?.('.page');
     if (gesture) {
       event.preventDefault();
@@ -442,8 +503,10 @@ async function attach(view) {
       gesture.pointerId = event.pointerId;
       track(event);
       const { points, current } = gesture;
-      if (points.length >= 3 && Math.hypot(current[0] - points[0][0], current[1] - points[0][1]) <= CLOSE_DISTANCE) finish();
-      else if (far(current, points.at(-1))) { points.push(current); preview(); }
+      if (points.length >= 3 && Math.hypot(...distance(current, points[0])) <= CLOSE_DISTANCE) {
+        closed = event;
+        finish();
+      } else if (far(current, points.at(-1))) { points.push(current); preview(); }
       return;
     }
     if (!page || event.target.closest('a, button, input, select, textarea')) return;

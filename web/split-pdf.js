@@ -22,7 +22,7 @@ export async function splitPdf(source, partSize, signal, progress) {
     const length = Math.min(partSize, count-first);
     const indices = Array.from({length}, (_,i) => first+i);
     for (const page of await copyPages(doc, source, indices)) doc.addPage(page);
-    const entry = new ZipPassThrough('parte-' + String(number).padStart(digits,'0') + '.pdf');
+    const entry = new ZipPassThrough(t('parte-', 'part-') + String(number).padStart(digits,'0') + '.pdf');
     zip.add(entry);
     entry.push(await doc.save(), true);
     // Let progress paint and cancellation run even for many one-page files.

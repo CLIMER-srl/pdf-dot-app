@@ -1,4 +1,4 @@
-const opened = new Promise((resolve, reject) => {
+const open = () => new Promise((resolve, reject) => {
   const request = indexedDB.open('pdf-reader-session', 2);
   request.onupgradeneeded = event => {
     const store = event.oldVersion === 0
@@ -20,11 +20,24 @@ const opened = new Promise((resolve, reject) => {
   };
   request.onerror = () => reject(request.error);
 });
+// Processes left over from a crash can keep the database locked for a while.
+// Browsers report this as UnknownError; other errors do not clear by waiting.
+// Wait only at startup: later calls, such as closing a tab, try once.
+const retryUntil = performance.now() + 10000;
+async function openWhenFree() {
+  for (;;) {
+    try { return await open(); }
+    catch (error) { if (error?.name !== 'UnknownError' || performance.now() > retryUntil) throw error; }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+}
+let opened;
+const database = () => opened ??= openWhenFree().catch(error => { opened = null; throw error; });
 
 // Key cursors return just the filename and document ID, including for old
 // sessions that kept a File instead of a separate name and byte buffer.
 export async function documentNames() {
-  const db = await opened;
+  const db = await database();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('documents');
     const store = tx.objectStore('documents');
@@ -44,7 +57,7 @@ export async function documentNames() {
   });
 }
 export async function documents(mode, operation) {
-  const db = await opened;
+  const db = await database();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('documents', mode);
     const request = operation(tx.objectStore('documents'));
@@ -54,7 +67,7 @@ export async function documents(mode, operation) {
 }
 
 export async function writeDraft(id, revision, bytes) {
-  const db = await opened;
+  const db = await database();
   return new Promise((resolve, reject) => {
     const tx = db.transaction('documents', 'readwrite', {durability:'strict'});
     const request = tx.objectStore('documents').openCursor(id);

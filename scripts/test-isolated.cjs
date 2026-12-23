@@ -83,7 +83,10 @@ try {
   if (!error.status) throw error;
   process.exitCode = error.status;
 } finally {
-  fs.rmSync(cwd,{recursive:true,force:true,maxRetries:5});
+  // A stuck browser can keep the folder in use. Report it without hiding the
+  // result of the tests.
+  try { fs.rmSync(cwd,{recursive:true,force:true,maxRetries:5}); }
+  catch (error) { console.error('Cartella di prova non eliminata: ' + cwd + ' (' + error.code + ')'); }
 }
 }
 run().catch(error => { console.error(error); process.exitCode = 1; });

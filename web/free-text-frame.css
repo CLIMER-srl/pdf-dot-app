@@ -5,3 +5,8 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* Senza una larghezza propria il riquadro si ferma al bordo del livello nel verso della
+   pagina, non del testo: con la vista ruotata le parole si spezzerebbero in lettere. */
+.annotationEditorLayer .freeTextEditor {
+  width: max-content;
+}

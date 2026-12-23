@@ -7,13 +7,16 @@
 //   testo anche su pagine ruotate (free-text-frame.css e larghezza massima calcolata);
 // - alla conferma trasforma gli a capo visibili in a capo reali, perché PDF.js salva e
 //   disegna nel PDF solo le righe del testo: ciò che si vede è ciò che viene salvato;
-// - dopo un cambio di corpo su un riquadro già confermato rifà la stessa operazione, nello
-//   stesso passo della cronologia del cambio di corpo (undo-redo.js).
+// - dopo un cambio di corpo su un riquadro già confermato rifà la stessa operazione dal testo
+//   com'era prima degli a capo automatici, nello stesso passo della cronologia del cambio di
+//   corpo (undo-redo.js);
+// - inserisce il testo incollato con formattazione come testo semplice, dal cursore in poi.
 // Colore e corpo predefiniti restano quelli ricordati da annotation-style.js.
 //
 // Agganci a PDF.js 6.5: l'evento «annotationeditoruimanager», il metodo
 // uiManager.registerEditorTypes (riceve le classi degli editor) e i metodi pubblici di
-// FreeTextEditor enableEditMode, commit, updateParams, isInEditMode, editorDiv.
+// FreeTextEditor enableEditMode, commit, updateParams, isInEditMode, editorDiv, editorDivPaste,
+// _internalPadding.
 
 import { group } from './undo-redo.js';
 
@@ -44,8 +47,10 @@ const textNodes = node => {
   return list;
 };
 
-// Verso del testo sullo schermo: PDF.js ruota il riquadro con data-editor-rotation.
-const rotationOf = editor => Number(editor.div.getAttribute('data-editor-rotation')) || 0;
+// Verso del testo sullo schermo: PDF.js ruota il livello della pagina (data-main-rotation) e
+// il riquadro al suo interno (data-editor-rotation).
+const rotationOf = ({ div }) => ((Number(div.getAttribute('data-editor-rotation')) || 0)
+  + (Number(div.parentElement?.getAttribute('data-main-rotation')) || 0)) % 360;
 
 // Testo di una riga e indici in cui il browser l'ha mandata a capo.
 function visualBreaks(line, editor) {
@@ -72,7 +77,24 @@ function visualBreaks(line, editor) {
   return { text, starts };
 }
 
-// Sostituisce gli a capo visibili con righe vere, nel formato di PDF.js (un div per riga).
+// Righe nel formato di PDF.js: un div per riga.
+const blocks = (box, lines) => lines.map(text => {
+  const line = box.ownerDocument.createElement('div');
+  line.append(text || box.ownerDocument.createElement('br'));
+  return line;
+});
+
+// Testo del riquadro, letto come fa PDF.js alla conferma (#extractText).
+// Divisa una riga, l'a capo scritto dal browser (Maiusc+Invio, Firefox) resta in fondo al suo div: non conta due volte.
+const textOf = box => [...box.childNodes]
+  .filter(node => node.nodeName !== 'BR' || node.previousSibling?.nodeType !== Node.TEXT_NODE)
+  .map(node => node.textContent.replace(/\n$/, '')).join('\n').trimEnd();
+
+// Per ogni riquadro: testo con gli a capo automatici → testo com'era prima. Serve a riunire
+// le righe quando il corpo cambia. Se poi il testo viene modificato, le righe restano com'erano.
+const unwrapped = new WeakMap();
+
+// Sostituisce gli a capo visibili con righe vere.
 function hardWrap(editor) {
   const box = editor.editorDiv;
   // A contenteditable line can contain several inline runs. PDF.js joins its
@@ -80,30 +102,33 @@ function hardWrap(editor) {
   // before measuring the soft wraps. Leave native undo and the caret alone
   // throughout typing: this runs only when the edit is committed.
   if (box.querySelector(':not(div, br)')) {
-    const lines = box.innerText.split(/\r\n?|\n/);
-    box.replaceChildren(...lines.map(text => {
-      const line = box.ownerDocument.createElement('div');
-      line.append(text || box.ownerDocument.createElement('br'));
-      return line;
-    }));
+    box.replaceChildren(...blocks(box, box.innerText.split(/\r\n?|\n/)));
   }
+  box.normalize();
+  const source = textOf(box);
   let changed = false;
   for (const line of [...box.childNodes]) {
     if (line.nodeName === 'BR') continue;
     const { text, starts } = visualBreaks(line, editor);
     if (!starts.length) continue;
-    const doc = box.ownerDocument;
-    const parts = breakLines(text, starts).map(part => {
-      const div = doc.createElement('div');
-      div.append(part ? doc.createTextNode(part) : doc.createElement('br'));
-      return div;
-    });
+    const parts = blocks(box, breakLines(text, starts));
     // PDF.js tratta «testo, <br>» come una sola riga: senza il testo il <br> diventerebbe una riga vuota.
     if (line.nodeType === Node.TEXT_NODE && line.nextSibling?.nodeName === 'BR') line.nextSibling.remove();
     line.replaceWith(...parts);
     changed = true;
   }
-  return changed;
+  if (!changed) return;
+  const known = unwrapped.get(editor) ?? new Map();
+  unwrapped.set(editor, known.set(textOf(box), known.get(source) ?? source));
+}
+
+// Rifà gli a capo automatici con il corpo attuale; vero se le righe sono cambiate.
+function rewrap(editor) {
+  const box = editor.editorDiv, before = textOf(box);
+  const source = unwrapped.get(editor)?.get(before);
+  if (source !== undefined) box.replaceChildren(...blocks(box, source.split('\n')));
+  hardWrap(editor);
+  return textOf(box) !== before;
 }
 
 // Larghezza massima del testo: dal punto d'inizio al bordo della pagina, nel verso del testo.
@@ -114,8 +139,11 @@ function fit(editor) {
   const page = layer.getBoundingClientRect(), text = box.getBoundingClientRect();
   const outer = view.getComputedStyle(editor.div);
   const room = { 0: page.right - text.left, 90: page.bottom - text.top, 180: text.right - page.left, 270: text.bottom - page.top }[rotationOf(editor)];
-  const edge = parseFloat(outer.paddingRight) + parseFloat(outer.borderRightWidth) + 1;
-  const scale = parseFloat(view.getComputedStyle(box).getPropertyValue('--total-scale-factor')) || 1;
+  // Nel PDF PDF.js sposta il riquadro di un margine e un bordo: contano due volte, altrimenti
+  // una riga piena lo porterebbe fuori dalla pagina.
+  const edge = 2 * (parseFloat(outer.paddingRight) + parseFloat(outer.borderRightWidth)) + 1;
+  // Il valore di --total-scale-factor è un calc() non risolto: si ricava dal margine interno.
+  const scale = parseFloat(outer.paddingRight) / editor.constructor._internalPadding || 1;
   const width = Math.max(room - edge, 0) / scale;
   box.style.maxWidth = `calc(${width.toFixed(2)}px * var(--total-scale-factor))`;
 }
@@ -151,7 +179,7 @@ export function extend(FreeTextEditor) {
   const proto = FreeTextEditor?.prototype;
   if (!proto || proto[PATCHED]) return;
   proto[PATCHED] = true;
-  const { enableEditMode, commit, updateParams } = proto;
+  const { enableEditMode, commit, updateParams, editorDivPaste } = proto;
   proto.enableEditMode = function (...args) {
     const result = enableEditMode.apply(this, args);
     if (result) prepare(this);
@@ -165,19 +193,38 @@ export function extend(FreeTextEditor) {
     }
     return commit.apply(this, args);
   };
+  // Testo con formattazione (pagina web, Word): PDF.js lo inserisce da sé, senza evento «input»
+  // e lasciando il cursore prima del testo. Inserito dal browser si comporta come il testo semplice.
+  proto.editorDivPaste = function (event) {
+    const data = event.clipboardData, text = data?.getData('text/plain');
+    if (!text || data.types.length === 1) return editorDivPaste.call(this, event);
+    event.preventDefault();
+    const doc = this.editorDiv.ownerDocument;
+    text.split(/\r\n?|\n/).forEach((line, i) => {
+      if (i) doc.execCommand('insertParagraph');
+      if (line) doc.execCommand('insertText', false, line);
+    });
+  };
   proto.updateParams = function (type, value) {
     if (type !== SIZE || !this.editorDiv) return updateParams.call(this, type, value);
-    // Corpo cambiato su un riquadro confermato: se ora il testo va a capo, lo si conferma
-    // di nuovo perché le nuove righe arrivino nel PDF. Corpo e nuove righe sono un solo
+    // Corpo cambiato su un riquadro confermato: se ora le righe sono diverse, lo si conferma
+    // di nuovo perché arrivino nel PDF. Corpo e nuove righe sono un solo
     // passo della cronologia: un Annulla li riporta insieme allo stato precedente.
     group(this._uiManager, () => {
       updateParams.call(this, type, value);
-      if (this.isInEditMode()) return;
+      if (this.isInEditMode() || !this.div.isConnected) return;
+      plainSpaces(this.editorDiv); // una nota riaperta o recuperata ha spazi non divisibili
       fit(this);
-      if ([...this.editorDiv.childNodes].some(line => line.nodeName !== 'BR' && visualBreaks(line, this).starts.length)) {
+      // Righe uguali: si ripete la misura del riquadro, che PDF.js ha fatto con la larghezza massima
+      // di prima (dopo uno spostamento il testo salvato resterebbe tagliato).
+      if (!rewrap(this)) return updateParams.call(this, type, value);
+      // La conferma porta il fuoco sul riquadro: toglierebbe la selezione agli altri (che
+      // resterebbero con il vecchio corpo) e il fuoco al cursore del corpo.
+      this.div.focus = () => {};
+      try {
         enableEditMode.call(this);
         this.commit();
-      }
+      } finally { delete this.div.focus; }
     });
   };
 }

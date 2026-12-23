@@ -3,40 +3,23 @@
 // Firefox keep a private clipboard per browser. Hold one lock across test
 // processes from copy to the last paste, and on failure say whether another
 // process holds or changed the clipboard, instead of retrying.
-const fs = require('node:fs/promises');
-const os = require('node:os');
-const path = require('node:path');
+const net = require('node:net');
 const { execFile } = require('node:child_process');
 
-const LOCK = path.join(os.tmpdir(), 'pdf-reader-system-clipboard.lock');
-const OWNER = path.join(LOCK, 'owner');
-
-function alive(pid) {
-  try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; }
-}
-
-async function stale() {
-  const owner = Number(await fs.readFile(OWNER, 'utf8').catch(() => ''));
-  if (owner) return alive(owner) ? false : owner;
-  // A process can stop between creating the folder and writing its id.
-  const info = await fs.stat(LOCK).catch(() => null);
-  return !!info && Date.now() - info.mtimeMs > 10000;
-}
+// Windows releases a named pipe when its process ends, even after a crash, so
+// a lock is never left over. Only Windows shares the clipboard among tests.
+const LOCK = '\\\\.\\pipe\\pdf-reader-system-clipboard';
 
 // Resolves with a release function once this process owns the clipboard.
 async function lockSystemClipboard(timeout = 120000) {
   const deadline = Date.now() + timeout;
   for (;;) {
+    const server = net.createServer(socket => socket.destroy()).unref();
     try {
-      await fs.mkdir(LOCK);
-      await fs.writeFile(OWNER, String(process.pid));
-      return async () => {
-        if (Number(await fs.readFile(OWNER, 'utf8').catch(() => '')) === process.pid)
-          await fs.rm(LOCK, { recursive: true, force: true });
-      };
+      await new Promise((resolve, reject) => server.once('error', reject).listen(LOCK, resolve));
+      return () => new Promise(resolve => server.close(() => resolve()));
     } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-      if (await stale()) { await fs.rm(LOCK, { recursive: true, force: true }); continue; }
+      if (error.code !== 'EADDRINUSE') throw error;
       if (Date.now() > deadline) throw Error('Gli appunti di sistema restano in uso da un altro test: ' + LOCK);
       await new Promise(resolve => setTimeout(resolve, 100));
     }

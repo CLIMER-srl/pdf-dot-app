@@ -67,7 +67,7 @@ before(async () => {
 after(() => server?.kill());
 
 test('Forme: tracciati, punta della freccia e riscrittura del PDF', async () => {
-  const {shapePaths, arrowHead, constrain, reshape, marker} = await import(pathToFileURL(path.resolve('web/shapes.js')).href);
+  const {shapePaths, arrowHead, constrain, shorten, reshape, marker} = await import(pathToFileURL(path.resolve('web/shapes.js')).href);
   const near = (a, b, label, tolerance = 1e-3) => a.forEach((v, i) => assert.ok(Math.abs(v - b[i]) <= tolerance, `${label}: ${a} invece di ${b}`));
   // Punta: due segmenti uguali che partono dalla punta, simmetrici rispetto all'asta.
   const [l, tip, r] = arrowHead([0,0], [100,0], 2);
@@ -94,13 +94,20 @@ test('Forme: tracciati, punta della freccia e riscrittura del PDF', async () => 
   // Maiusc: angoli di 15° e lati uguali.
   near(constrain('arrow', [0,0], [100,8]), [Math.hypot(100,8), 0], 'angolo', 1e-6);
   near(constrain('rectangle', [0,0], [-30,10]), [-30,30], 'quadrato');
+  // Oltre il bordo si accorcia la distanza: angolo e quadrato restano.
+  near(shorten([50,50], [250,150], [0,0,100,100]), [100,75], 'accorciata a destra');
+  near(shorten([50,50], [-50,250], [0,0,100,100]), [25,100], 'accorciata in basso');
+  near(shorten([50,50], [60,70], [0,0,100,100]), [60,70], 'dentro la pagina non cambia');
+  near(shorten([50,3], constrain('arrow', [50,3], [20,2]), [3,3,97,97]), [50 - Math.hypot(30,1),3], 'lungo il bordo non si annulla');
 
-  // Riscrittura: stesso numero di byte, sottotipo e voci standard, niente /InkList né /T.
-  const dict = kind => `<< /Type /Annot /Subtype /Ink /CreationDate (D:20261210) /Rect [1 2 3 4] /InkList [[10 20 30 40] [5 6 30 40 7 8]] /F 4 /Rotate 0 /T (${marker(kind)}) /BS << /W 2>> /C [1 0 0] /CA 1 /AP << /N 12 0 R>>>>`;
-  const polygon = `<< /Type /Annot /Subtype /Ink /Rect [1 2 3 4] /InkList [[1 1 9 1 5 7 1 1]] /F 4 /T (${marker('polygon')}) /AP << /N 13 0 R>>>>`;
+  // Riscrittura: stesso numero di byte, sottotipo e voci standard, niente /InkList né contrassegno.
+  // La data contiene tutti i byte possibili, come una stringa cifrata: deve restare identica.
+  const secret = Array.from({length:256}, (_, i) => String.fromCharCode(i)).join('').replace(/[()\\]/g, '\\$&');
+  const list = kind => `[${marker(kind).join(' ')}]`;
+  const dict = kind => `<< /Type /Annot /Subtype /Ink /CreationDate (${secret}) /Rect [1 2 3 4] /InkList [[10 20 30 40] [5 6 30 40 7 8] ${list(kind)}] /F 4 /Rotate 0 /BS << /W 2>> /C [1 0 0] /CA 1 /AP << /N 12 0 R>>>>`;
+  const polygon = `<< /Type /Annot /Subtype /Ink /Rect [1 2 3 4] /InkList [[1 1 9 1 5 7 1 1] ${list('polygon')}] /F 4 /AP << /N 13 0 R>>>>`;
   const source = `%PDF-1.7\n5 0 obj\n${dict('arrow')}\nendobj\n6 0 obj\n${dict('rectangle')}\nendobj\n7 0 obj\n${polygon}\nendobj\n8 0 obj\n${dict('ellipse')}\nendobj\n9 0 obj\n<< /Type /Annot /Subtype /Ink /InkList [[1 2 3 4]] /T (Mario) >>\nendobj\n`;
-  const bytes = new TextEncoder().encode(source);
-  const text = new TextDecoder('latin1').decode(reshape(bytes));
+  const text = Buffer.from(reshape(Uint8Array.from(Buffer.from(source, 'latin1')))).toString('latin1');
   assert.equal(text.length, source.length);
   for (const n of [5,6,7,8,9]) assert.equal(text.indexOf(`${n} 0 obj`), source.indexOf(`${n} 0 obj`), 'posizioni degli oggetti invariate');
   const objects = text.split('endobj');
@@ -109,9 +116,11 @@ test('Forme: tracciati, punta della freccia e riscrittura del PDF', async () => 
   assert.match(objects[2], /\/Subtype \/Polygon \/Vertices \[1 1 9 1 5 7\]/);
   assert.match(objects[3], /\/Subtype \/Circle /);
   for (const object of objects.slice(0, 4)) {
-    assert.doesNotMatch(object, /InkList|PDFReader|\/T /);
+    assert.doesNotMatch(object, /InkList|\/T /);
+    assert.ok(!object.includes(String(marker('arrow')[0])), 'nessun contrassegno');
     assert.match(object, /\/BS << \/W 2>> \/C \[1 0 0\] \/CA 1 \/AP << \/N 12 0 R>> *>>|\/AP << \/N 13 0 R>> *>>/);
   }
+  for (const n of [0, 1, 3]) assert.ok(objects[n].includes(`(${secret})`), 'le stringhe binarie non cambiano');
   assert.match(objects[4], /\/Subtype \/Ink \/InkList \[\[1 2 3 4\]\] \/T \(Mario\)/, 'le annotazioni Ink dell\'utente restano Ink');
 });
 
@@ -141,6 +150,8 @@ const kinds = list => list.map(a => a.type).sort();
 // PDF.js normalizza /L come un rettangolo (getAnnotations().lineCoordinates): il verso della
 // freccia si controlla su /L letto con pdf-lib e sul disegno della punta.
 const box = ([a, b, c, d]) => [Math.min(a, c), Math.min(b, d), Math.max(a, c), Math.max(b, d)];
+
+const PASSWORD = 'prova-offline-43'; // tests/privacy-password.pdf, come in privacy.test.cjs
 
 const engines = (process.env.PDF_TEST_ENGINES || 'msedge').split(',');
 if (process.env.PDF_TEST_DESKTOP) engines.push('windows');
@@ -220,15 +231,15 @@ for (const engine of engines) {
     };
     const clickAt = async (frame, name, n, point) => page.mouse.click(...await at(frame, name, n, point));
     // Gesto simulato con tocco o penna: Pointer Events con pointerType, come quelli del dispositivo.
-    const pointer = (frame, name, n, pointerType, steps) => Promise.all(steps.map(([kind, point]) => at(frame, name, n, point).then(p => [kind, p])))
+    const pointer = (frame, name, n, pointerType, steps) => Promise.all(steps.map(([kind, point, second]) => at(frame, name, n, point).then(p => [kind, p, second])))
       .then(async list => {
         const box = await page.locator(`iframe[title="${name}.pdf"]`).boundingBox();
         await frame.evaluate(({list, pointerType}) => {
-          for (const [type, [x, y]] of list) {
+          for (const [type, [x, y], second] of list) {
             const target = document.elementFromPoint(x, y);
-            target.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, composed:true, pointerId:7, pointerType, isPrimary:true, clientX:x, clientY:y, button:type === 'pointermove' ? -1 : 0, buttons:type === 'pointerup' ? 0 : 1, pressure:type === 'pointerup' ? 0 : 0.5}));
+            target.dispatchEvent(new PointerEvent(type, {bubbles:true, cancelable:true, composed:true, pointerId:second ? 8 : 7, pointerType, isPrimary:!second, clientX:x, clientY:y, button:type === 'pointermove' ? -1 : 0, buttons:type === 'pointerup' ? 0 : 1, pressure:type === 'pointerup' ? 0 : 0.5}));
           }
-        }, {list:list.map(([type, [x, y]]) => [type, [x - box.x, y - box.y]]), pointerType});
+        }, {list:list.map(([type, [x, y], second]) => [type, [x - box.x, y - box.y], second]), pointerType});
       });
     const pick = async (frame, kind) => {
       await frame.locator('#editorShapesButton').click();
@@ -309,7 +320,7 @@ for (const engine of engines) {
 
     await t.test('zoom 200 % su una pagina ruotata', async () => {
       await frame.evaluate(() => { PDFViewerApplication.pdfViewer.currentScaleValue = '2'; PDFViewerApplication.pdfViewer.currentPageNumber = 2; });
-      await frame.locator('.page[data-page-number="2"][data-loaded="true"] canvas').waitFor();
+      await frame.locator('.page[data-page-number="2"][data-loaded="true"] canvas').first().waitFor();
       await frame.waitForFunction(() => PDFViewerApplication.pdfViewer.currentScale === 2);
       assert.equal(await frame.evaluate(() => PDFViewerApplication.pdfViewer.getPageView(1).viewport.rotation), 90);
       await pick(frame, 'arrow');
@@ -424,8 +435,196 @@ for (const engine of engines) {
       for (const p of probe) assert.equal(p.hit, p.want, `pagina ${p.n}, punto ${p.x},${p.y}: ${p.want ? 'manca il tratto' : 'interno non vuoto'}`);
     });
 
+    let gestures;
+    const drawn = async () => (await annotations(await save(gestures)))[0];
+    const rendered = () => gestures.waitForFunction(() => PDFViewerApplication.pdfViewer.getPageView(0).renderingState === 3);
+    // Ogni prova parte dal documento senza forme, dritto e al 100 %.
+    const clean = async () => {
+      while (await toolOn(gestures)) await page.keyboard.press('Escape');
+      await gestures.evaluate(() => { PDFViewerApplication.pdfViewer.pagesRotation = 0; PDFViewerApplication.pdfViewer.currentScale = 1; document.getElementById('viewerContainer').scrollTo(0, 0); });
+      await rendered();
+      while (await count(gestures)) {
+        const n = await count(gestures);
+        await gestures.locator('#editorUndoButton').click();
+        await expectCount(gestures, n - 1, 'forma annullata');
+      }
+    };
+    await t.test('poligono: zoom e rotazione tra un vertice e l\'altro', async () => {
+      gestures = await open('gesti', other);
+      await pick(gestures, 'polygon');
+      const preview = gestures.locator('.shapePreview');
+      const [a, b, c] = [[100,700], [200,700], [200,600]];
+      // Il primo vertice dell'anteprima resta sul punto della pagina in cui è stato messo.
+      const onPage = async label => {
+        await preview.waitFor({state:'attached'});
+        const [x, y] = await at(gestures, 'gesti', 1, a), dot = await preview.locator('circle').boundingBox();
+        assert.ok(Math.hypot(dot.x + dot.width / 2 - x, dot.y + dot.height / 2 - y) < 2, `${label}: anteprima in ${JSON.stringify(dot)}, vertice in ${x},${y}`);
+      };
+      for (const v of [a, b]) await clickAt(gestures, 'gesti', 1, v);
+      await gestures.evaluate(() => { PDFViewerApplication.pdfViewer.currentScale = 0.75; });
+      await rendered();
+      await onPage('zoom');
+      await clickAt(gestures, 'gesti', 1, c);
+      await page.keyboard.press('Enter');
+      await expectCount(gestures, 1, 'poligono con lo zoom cambiato');
+      for (const v of [a, b]) await clickAt(gestures, 'gesti', 1, v);
+      await page.keyboard.press('r');
+      await gestures.waitForFunction(() => PDFViewerApplication.pdfViewer.pagesRotation === 90);
+      await rendered();
+      await onPage('rotazione');
+      await clickAt(gestures, 'gesti', 1, c);
+      await page.keyboard.press('Enter');
+      await expectCount(gestures, 2, 'poligono con la vista ruotata');
+      for (const shape of await drawn()) same(shape.vertices, [a, b, c].flat(), 'vertici', 1.5);
+    });
+
+    await t.test('gesto che finisce fuori dalla pagina: la forma resta intera', async () => {
+      await clean();
+      await pick(gestures, 'arrow');
+      await drag(gestures, 'gesti', 1, [500,600], [640,560]);
+      await page.keyboard.down('Shift');
+      await drag(gestures, 'gesti', 1, [450,700], [640,660]);
+      await page.keyboard.up('Shift');
+      await pick(gestures, 'rectangle');
+      await drag(gestures, 'gesti', 1, [500,500], [640,450]);
+      await page.keyboard.down('Shift');
+      await drag(gestures, 'gesti', 1, [520,420], [640,400]);
+      await pick(gestures, 'arrow');
+      await drag(gestures, 'gesti', 1, [500,799], [200,802]);
+      await page.keyboard.up('Shift');
+      await expectCount(gestures, 5, 'forme oltre il bordo');
+      const [free, fixed, rect, square, along] = await drawn();
+      same(along.line, [500,798,200,798], 'freccia con Maiusc lungo il bordo', 2);
+      same(free.line, [500,600,600,560], 'freccia fermata al bordo', 3);
+      same(fixed.line.slice(0, 2), [450,700], 'freccia con Maiusc: partenza', 1.5);
+      assert.ok(Math.abs((fixed.line[1] - fixed.line[3]) / (fixed.line[2] - fixed.line[0]) - Math.tan(Math.PI / 12)) < 0.02, 'angolo di 15° conservato: ' + fixed.line);
+      for (const {line} of [free, fixed]) assert.ok(line[2] > 595 && line[2] <= 600 - WIDTH / 2 + 0.1, 'punta dentro la pagina: ' + line);
+      // Il lato destro, con tutto lo spessore, sta nel riquadro dell'annotazione.
+      const edges = await gestures.evaluate(async () => {
+        const list = [];
+        for (const {paths, rect} of PDFViewerApplication.pdfDocument.annotationStorage.serializable.map.values()) list.push([Math.max(...paths.points[0].filter((_, i) => i % 2 === 0)), rect[2]]);
+        return list;
+      });
+      for (const [x, right] of edges) assert.ok(x + WIDTH / 2 <= right + 0.1, `lato in ${x}, riquadro fino a ${right}`);
+      const width = ({rect:[x1,,x2]}) => x2 - x1, height = ({rect:[,y1,,y2]}) => y2 - y1;
+      assert.ok(Math.abs(height(rect) - 50) < 9, 'altezza del rettangolo: ' + rect.rect);
+      assert.ok(Math.abs(width(square) - height(square)) < 4, 'il quadrato resta quadrato: ' + square.rect);
+    });
+
+    await t.test('doppio clic sul primo vertice: un solo poligono', async () => {
+      await clean();
+      await pick(gestures, 'polygon');
+      const [a, b, c] = [[330,600], [480,620], [420,500]];
+      for (const v of [a, b, c]) await clickAt(gestures, 'gesti', 1, v);
+      await page.mouse.dblclick(...await at(gestures, 'gesti', 1, a));
+      await expectCount(gestures, 1, 'poligono chiuso con il doppio clic');
+      assert.equal(await gestures.locator('.shapePreview').count(), 0, 'nessun nuovo poligono');
+    });
+
+    await t.test('secondo dito durante il poligono: nessun vertice in più', async () => {
+      await clean();
+      await pick(gestures, 'polygon');
+      const [a, b, c] = [[330,600], [480,620], [420,500]];
+      // Il secondo dito (isPrimary falso) non aggiunge vertici: con due soli Invio non chiude.
+      await pointer(gestures, 'gesti', 1, 'touch', [['pointerdown', a], ['pointerup', a], ['pointerdown', b], ['pointerdown', c, true], ['pointerup', c, true], ['pointerup', b]]);
+      await page.keyboard.press('Enter');
+      assert.equal(await gestures.locator('.shapePreview').count(), 1, 'due vertici: poligono ancora aperto');
+      await page.keyboard.press('Escape');
+      await expectCount(gestures, 0, 'nessuna forma dal secondo dito');
+    });
+
+    await t.test('forme copiate, incollate e ridimensionate', async () => {
+      await clean();
+      await pick(gestures, 'arrow');
+      await drag(gestures, 'gesti', 1, [100,700], [300,620]);
+      await pick(gestures, 'polygon');
+      for (const v of [[100,500], [200,500], [200,400]]) await clickAt(gestures, 'gesti', 1, v);
+      await page.keyboard.press('Enter');
+      await expectCount(gestures, 2, 'freccia e triangolo');
+      await gestures.locator('#editorInkButton').click();
+      await gestures.waitForFunction(() => PDFViewerApplication.pdfViewer.annotationEditorMode === 15);
+      // Il mouse simulato di WebKit lascia a 0 screenX e screenY, che le maniglie di PDF.js usano.
+      if (engine === 'webkit') await gestures.evaluate(() => {
+        for (const axis of ['X', 'Y']) Object.defineProperty(MouseEvent.prototype, 'screen' + axis, {get() { return this['client' + axis]; }});
+      });
+      for (const point of [[200,660], [170,470]]) {
+        await clickAt(gestures, 'gesti', 1, point);
+        const handle = await gestures.locator('.inkEditor.selectedEditor .resizer.bottomRight').boundingBox();
+        const [x, y] = [handle.x + handle.width / 2, handle.y + handle.height / 2];
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 60, y + 40, {steps:4});
+        await page.mouse.up();
+      }
+      const [arrow, triangle] = await drawn();
+      const [x1, y1, x2, y2] = arrow.line;
+      same([x1, y1], [100,700], 'partenza della freccia ridimensionata', 2);
+      assert.ok(x2 > 320 && Math.abs((y1 - y2) / (x2 - x1) - 0.4) < 0.02, 'punta della freccia ridimensionata: ' + arrow.line);
+      const [vx, vy, wx, wy, zx, zy] = triangle.vertices;
+      same([vx, vy], [100,500], 'primo vertice del triangolo ridimensionato', 2);
+      assert.ok(wx > 220 && Math.abs(wy - vy) < 0.5 && Math.abs(zx - wx) < 0.5 && Math.abs((vy - zy) / (wx - vx) - 1) < 0.02, 'vertici del triangolo ridimensionato: ' + triangle.vertices);
+      for (const [rect, want] of [[arrow.rect, [x1, y2, x2, y1]], [triangle.rect, [vx, zy, wx, vy]]]) {
+        want.forEach((v, i) => { const gap = i < 2 ? v - rect[i] : rect[i] - v; assert.ok(gap >= 0 && gap < WIDTH / 2 + 5, `Rect ${rect} per ${want}`); });
+      }
+      // Copia e incolla con eventi finti: gli appunti del sistema non si toccano.
+      await gestures.evaluate(async () => {
+        const data = {};
+        const clipboardData = {items:[], setData:(type, value) => { data[type] = value; }, getData:type => data[type] || ''};
+        for (const type of ['copy', 'paste']) {
+          const event = new Event(type, {bubbles:true, cancelable:true});
+          Object.defineProperty(event, 'clipboardData', {value:clipboardData});
+          document.dispatchEvent(event);
+        }
+      });
+      await expectCount(gestures, 3, 'triangolo incollato');
+      const pasted = await drawn();
+      assert.deepEqual(pasted.map(a => a.type), ['Line','Polygon','Polygon']);
+      assert.equal(pasted[2].vertices.length, 6);
+      await gestures.locator('#editorInkButton').click();
+      await gestures.waitForFunction(() => PDFViewerApplication.pdfViewer.annotationEditorMode === 0);
+    });
+
+    const unlock = async name => {
+      const prompt = page.frameLocator(`iframe[title="${name}.pdf"]`).locator('#passwordDialog[open] input[type=password]');
+      await prompt.fill(PASSWORD);
+      await prompt.press('Enter');
+      return frameOf(name);
+    };
+    const checkLocked = async frame => {
+      const read = await frame.evaluate(async () => (await (await PDFViewerApplication.pdfDocument.getPage(1)).getAnnotations())
+        .map(a => ({type:a.subtype, author:a.titleObj?.str || '', date:a.creationDate, line:a.lineCoordinates && Array.from(a.lineCoordinates)})));
+      assert.deepEqual(read.map(a => a.type), ['Line','Circle','Square','Polygon']);
+      for (const a of read) {
+        assert.equal(a.author, '', 'nessun autore provvisorio');
+        assert.match(a.date || '', /^D:\d{14}/, 'la data cifrata resta leggibile');
+      }
+      same(read[0].line, [60,150,260,200], 'freccia nel PDF protetto', 1.5);
+    };
+    await t.test('PDF protetto da password: tipi standard e nessun contrassegno', async () => {
+      const load = (name, buffer) => page.locator('#files').setInputFiles({name:name + '.pdf',mimeType:'application/pdf',buffer});
+      await load('protetto', await fs.readFile(path.resolve('tests/privacy-password.pdf')));
+      const locked = await unlock('protetto');
+      const kinds = [['arrow', [60,200], [260,150]], ['ellipse', [40,140], [140,60]], ['rectangle', [180,140], [280,60]]];
+      for (const [kind, from, to] of kinds) {
+        await pick(locked, kind);
+        await drag(locked, 'protetto', 1, from, to);
+      }
+      await pick(locked, 'polygon');
+      for (const v of [[310,140], [380,140], [340,60]]) await clickAt(locked, 'protetto', 1, v);
+      await page.keyboard.press('Enter');
+      await expectCount(locked, 4, 'forme nel PDF protetto');
+      const saved = await save(locked);
+      const text = saved.toString('latin1');
+      assert.ok(text.includes('/Encrypt '), 'il PDF salvato resta cifrato');
+      assert.ok(!text.includes('/InkList') && !text.includes('/Subtype /Ink'), 'nessun tratto di penna');
+      const {marker} = await import(pathToFileURL(path.resolve('web/shapes.js')).href);
+      assert.ok(!text.includes(String(marker('arrow')[0])), 'nessun contrassegno');
+      await load('protetto-salvato', saved);
+      await checkLocked(await unlock('protetto-salvato'));
+    });
+
     await t.test('forme confermate dopo un arresto improvviso', async () => {
-      await select('forme');
+      await select('protetto');
       await page.waitForFunction(async () => {
         const db = await new Promise((resolve, reject) => {
           const request = indexedDB.open('pdf-reader-session');
@@ -437,12 +636,14 @@ for (const engine of engines) {
           request.onsuccess = () => resolve(request.result);
         });
         db.close();
-        const draft = entries.find(entry => entry.name === 'forme.pdf')?.draft;
-        if (!draft) return false;
-        const text = new TextDecoder('latin1').decode(draft);
-        const n = type => text.split('/Subtype /' + type + ' ').length - 1;
-        return n('Line') === 3 && n('Polygon') === 3 && n('Square') === 2 && n('Circle') === 1;
+        const has = (name, want) => {
+          const draft = entries.find(entry => entry.name === name + '.pdf')?.draft;
+          const text = draft ? new TextDecoder('latin1').decode(draft) : '';
+          return Object.entries(want).every(([type, n]) => text.split('/Subtype /' + type + ' ').length - 1 === n);
+        };
+        return has('forme', {Line:3, Polygon:3, Square:2, Circle:1}) && has('protetto', {Line:1, Polygon:1, Square:1, Circle:1});
       }, null, {timeout:15000, polling:300});
+      await select('forme');
       if (desktop) {
         // Arresto improvviso dell'app con tutti i suoi processi (come un crash o la chiusura
         // forzata da Gestione attività): nessun salvataggio in chiusura.
@@ -468,6 +669,8 @@ for (const engine of engines) {
       assert.deepEqual([kinds(read[0]), kinds(read[1])], [['Circle','Line','Line','Polygon','Polygon','Polygon','Square'], ['Line','Square']], 'la bozza recuperata contiene le nove forme');
       same(Array.from(read[1].find(a => a.type === 'Line').line), box([...P2.arrow.from, ...P2.arrow.to]), 'freccia recuperata', 1);
       checkSaved(await annotations(await save(restored)));
+      await select('protetto');
+      await checkLocked(await unlock('protetto'));
       assert.deepEqual(errors, []);
     });
   });

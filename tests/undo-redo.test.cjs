@@ -23,7 +23,7 @@ async function pdf(title) {
 }
 
 before(async () => {
-  for (const name of ['uno','due','tre']) files[name] = await pdf('Documento ' + name);
+  for (const name of ['uno','due','tre','colori','misto','insieme']) files[name] = await pdf('Documento ' + name);
   server = spawn(process.execPath,['serve.cjs'],{env:{...process.env,PORT:port},windowsHide:true});
   await new Promise((resolve,reject) => {server.stdout.once('data',resolve);server.once('exit',reject);server.once('error',reject);});
 });
@@ -90,7 +90,7 @@ for (const engine of engines) {
     t.after(() => fs.rm(profile,{recursive:true,force:true}).catch(() => {}));
     const session = desktop
       ? await _electron.launch({executablePath:path.resolve('release/PDF Reader-win-'+process.arch+'/PDF Reader.exe'),args:['--user-data-dir='+profile]})
-      : await type.launchPersistentContext(profile,{headless:true,viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
+      : await type.launchPersistentContext(profile,{headless:true,serviceWorkers:'block',viewport:{width:1100,height:800},...(type === chromium ? {channel:engine} : {})});
     t.after(async () => {
       if (!desktop) return session.close();
       const child = session.process();
@@ -174,6 +174,9 @@ for (const engine of engines) {
       await page.mouse.click(...await at(frame,name,x,y));
       await frame.locator('.freeTextEditor .internal[contenteditable="true"]').waitFor({timeout:3000});
       await frame.waitForFunction(() => document.activeElement?.matches('.freeTextEditor .internal[contenteditable="true"]'));
+      // Subito dopo l'apertura PDF.js sposta il riquadro nel DOM e gli ridà il fuoco (due
+      // setTimeout): il testo scritto a metà finirebbe diviso dal ritorno del cursore all'inizio.
+      await frame.evaluate(() => new Promise(done => setTimeout(() => setTimeout(done))));
       await page.keyboard.type(text);
     };
     const press = async (frame, keys) => {
@@ -353,6 +356,205 @@ for (const engine of engines) {
       saved = await save(tre);
       assert.deepEqual([saved[0].size, saved[0].text.split('\n').length], [30, big.lines]);
       await tool(tre,'editorFreeTextButton',false);
+    });
+
+    // Stesso evento della tavolozza e dei controlli di PDF.js: agisce sulle annotazioni selezionate.
+    const PARAMS = {size:11, textColor:12, highlightColor:31};
+    const change = (frame, name, value) => frame.evaluate(([type,value]) =>
+      PDFViewerApplication.eventBus.dispatch('switchannotationeditorparams',{source:window,type,value}), [PARAMS[name],value]);
+    const pick = async (frame, editor, count = 1) => {
+      if (editor) await editor.focus();
+      else await page.keyboard.press('Control+a');
+      await frame.waitForFunction(n => document.querySelectorAll('.selectedEditor').length === n, count);
+    };
+
+    await t.test('colore di due evidenziazioni: ognuna torna al proprio', async () => {
+      const [YELLOW,GREEN,BLUE,PINK] = ['#FFFF98','#53FFBC','#80EBFF','#FFCBE6'];
+      const frame = await open('colori');
+      // Colori dall'alto in basso, dall'archivio che PDF.js usa per il salvataggio.
+      const colors = async (want, label) => assert.deepEqual(await frame.evaluate(() =>
+        [...PDFViewerApplication.pdfDocument.annotationStorage.serializable.map?.values() ?? []].sort((a,b) => b.rect[3] - a.rect[3])
+          .map(v => '#' + Array.from(v.color, c => c.toString(16).padStart(2,'0')).join('').toUpperCase())), want, label);
+      await tool(frame,'editorHighlightButton',true);
+      await frame.locator('.textLayer span').filter({hasText:/^Evidenziazione$/}).first().dblclick();
+      await expect(frame, {highlight:1}, 'prima evidenziazione');
+      await frame.locator('.textLayer span').filter({hasText:/^Documento colori$/}).first().dblclick({position:{x:20,y:10}});
+      await expect(frame, {highlight:2}, 'seconda evidenziazione');
+      const tops = await frame.locator('.highlightEditor').evaluateAll(list => list.map(e => e.getBoundingClientRect().top));
+      const high = tops[0] < tops[1] ? 0 : 1;
+      const ids = await frame.locator('.highlightEditor').evaluateAll(list => list.map(e => e.id));
+      const a = frame.locator('#' + ids[high]), b = frame.locator('#' + ids[1 - high]);
+      await pick(frame,a);
+      await change(frame,'highlightColor',YELLOW);
+      await pick(frame,b);
+      await change(frame,'highlightColor',YELLOW);
+      await colors([YELLOW,YELLOW], 'partenza');
+
+      await pick(frame,a);
+      await change(frame,'highlightColor',PINK);
+      await change(frame,'highlightColor',GREEN);
+      await pick(frame,b);
+      await change(frame,'highlightColor',PINK);
+      await colors([GREEN,PINK], 'A verde, B rosa');
+      await press(frame,'Control+z');
+      await colors([GREEN,YELLOW], 'il primo Annulla riguarda solo B');
+      await press(frame,'Control+y');
+      await colors([GREEN,PINK], 'Ripristina B');
+      await press(frame,'Control+z');
+      await press(frame,'Control+z');
+      await expect(frame, {highlight:2, redo:true}, 'due annullamenti');
+      await press(frame,'Control+y');
+      await colors([GREEN,YELLOW], 'Ripristina A senza perdere il verde');
+      await press(frame,'Control+y');
+      await colors([GREEN,PINK], 'Ripristina anche B');
+
+      // Selezione multipla: un solo passo per tutte, anche scegliendo più colori di seguito.
+      await pick(frame,null,2);
+      await change(frame,'highlightColor',YELLOW);
+      await change(frame,'highlightColor',BLUE);
+      await colors([BLUE,BLUE], 'tutte blu');
+      await press(frame,'Control+z');
+      await colors([GREEN,PINK], 'un Annulla riporta i due colori');
+      await press(frame,'Control+y');
+      await colors([BLUE,BLUE], 'un Ripristina li rifà entrambi');
+      await press(frame,'Control+z');
+
+      // Dopo un Annulla, una modifica dello stesso tipo del passo corrente sostituisce il ramo.
+      await pick(frame,b);
+      await change(frame,'highlightColor',YELLOW);
+      await pick(frame,a);
+      await press(frame,'Delete');
+      await expect(frame, {highlight:1}, 'A eliminata');
+      await press(frame,'Control+z');
+      await expect(frame, {highlight:2, redo:true}, 'A ritrovata');
+      await pick(frame,b);
+      await change(frame,'highlightColor',GREEN);
+      await expect(frame, {highlight:2, redo:false}, 'niente da ripristinare');
+      await press(frame,'Control+y');
+      await expect(frame, {highlight:2, redo:false}, 'Ctrl+Y non elimina di nuovo A');
+      await colors([GREEN,GREEN], 'B verde');
+      await press(frame,'Control+z');
+      await colors([GREEN,YELLOW], 'il nuovo colore è un passo a sé');
+      await tool(frame,'editorHighlightButton',false);
+    });
+
+    await t.test('colore, corpo, elimina, annulla e ripristina mescolati su due note', async () => {
+      const frame = await open('misto');
+      await tool(frame,'editorFreeTextButton',true);
+      await note(frame,'misto',60,560,'Breve');
+      await press(frame,'Escape');
+      await note(frame,'misto',200,360,GROWING);
+      await press(frame,'Escape');
+      const ids = await frame.locator('.freeTextEditor').evaluateAll(list => list.map(e => e.id));
+      const look = () => frame.evaluate(ids => ({
+        notes: ids.map(id => {
+          const box = document.querySelector('#' + id + ' .internal');
+          return box && [box.style.color, box.style.fontSize.match(/([\d.]+)px/)[1], [...box.childNodes].map(line => line.textContent)];
+        }),
+        undo: !document.getElementById('editorUndoButton').disabled,
+        redo: !document.getElementById('editorRedoButton').disabled,
+      }), ids);
+      // Modello della cronologia: uno stato per passo. Due modifiche uguali di seguito sulle
+      // stesse note sono un passo solo, se non c'è un ramo da ripristinare.
+      const steps = [{what:null, notes:(await look()).notes}];
+      let pos = 0, seed = 7;
+      const random = n => (seed = seed * 48271 % 2147483647) % n;
+      const check = async label => assert.deepEqual(await look(), {notes:steps[pos].notes, undo:true, redo:pos < steps.length - 1}, label);
+      const log = [];
+      for (let i = 0; i < 60; i++) {
+        const alive = ids.filter((id,k) => steps[pos].notes[k]);
+        const action = ['undo','redo','undo','redo','size','size','size','textColor','textColor','delete'][random(10)];
+        if (action === 'undo' || action === 'redo') {
+          // Il primo stato non si annulla: la prova non deve togliere le note stesse.
+          if (action === 'undo' ? pos === 0 : pos === steps.length - 1) continue;
+          await press(frame, action === 'undo' ? 'Control+z' : 'Control+y');
+          pos += action === 'undo' ? -1 : 1;
+          log.push(action);
+          await check(log.join(' → '));
+          continue;
+        }
+        if (!alive.length) continue;
+        const which = random(alive.length + 1); // l'ultimo caso è la selezione di tutte
+        if (which < alive.length) await pick(frame, frame.locator('#' + alive[which]));
+        else { await frame.locator('#' + alive[0]).focus(); await pick(frame, null, alive.length); }
+        const chosen = which < alive.length ? [alive[which]] : alive;
+        const value = action === 'size' ? [10,16,24,34][random(4)] : ['#ff0000','#008000','#0000ff'][random(3)];
+        const before = steps[pos].notes;
+        if (action === 'delete') await press(frame,'Delete');
+        else await change(frame,action,value);
+        const what = action + ' ' + chosen.map(id => ids.indexOf(id));
+        log.push(what + ' ' + value);
+        const now = await look();
+        now.notes.forEach((note,k) => {
+          if (!chosen.includes(ids[k])) assert.deepEqual(note, before[k], 'la nota non scelta non cambia: ' + log.join(' → '));
+          else if (action === 'delete') assert.equal(note, null);
+          else if (action === 'size') assert.equal(note[1], String(value), log.join(' → '));
+        });
+        const merged = action !== 'delete' && pos === steps.length - 1 && steps[pos].what === what;
+        if (!merged) pos++;
+        steps.splice(pos, Infinity, {what, notes:now.notes});
+        await check(log.join(' → '));
+      }
+      assert.ok(steps.length > 5, 'passi rimasti: ' + steps.length);
+      while (pos > 0) { await press(frame,'Control+z'); pos--; await check('indietro fino al passo ' + pos); }
+      while (pos < steps.length - 1) { await press(frame,'Control+y'); pos++; await check('avanti fino al passo ' + pos); }
+      const sizes = (await save(frame)).map(a => a.size).sort();
+      assert.deepEqual(sizes, steps[pos].notes.filter(Boolean).map(n => Number(n[1])).sort(), 'PDF salvato');
+
+      // Mentre si scrive in una nota: Ctrl+Z resta del browser; corpo e testo nuovo sono due
+      // passi, nell'ordine in cui sono arrivati nella cronologia.
+      const k = steps[pos].notes.findIndex(Boolean), box = frame.locator('#' + ids[k] + ' .internal');
+      const {notes} = await look();
+      await pick(frame, frame.locator('#' + ids[k]));
+      await press(frame,'Enter');
+      await frame.waitForFunction(() => document.activeElement?.matches('.internal[contenteditable="true"]'));
+      await press(frame,'Control+End');
+      await page.keyboard.type('xyz');
+      await press(frame,'Control+z');
+      assert.equal(await box.getAttribute('contenteditable'), 'true', 'la nota resta in modifica');
+      await press(frame,'Control+End');
+      await page.keyboard.type(' ok');
+      await change(frame,'size',12);
+      // Cambiando corpo PDF.js può spostare la nota nel DOM: il fuoco torna subito dopo.
+      await frame.waitForFunction(() => document.activeElement?.matches('.internal[contenteditable="true"]'));
+      await press(frame,'Escape');
+      const typed = (await look()).notes;
+      assert.equal(typed[k][1], '12');
+      assert.match(typed[k][2].join(' '), / ok$/);
+      await press(frame,'Control+z');
+      assert.deepEqual((await look()).notes[k][2], notes[k][2], 'annullato il testo');
+      await press(frame,'Control+z');
+      assert.deepEqual((await look()).notes, notes, 'annullato il corpo');
+      await press(frame,'Control+y');
+      await press(frame,'Control+y');
+      assert.deepEqual(await look(), {notes:typed, undo:true, redo:false}, 'ripristinati corpo e testo');
+      await tool(frame,'editorFreeTextButton',false);
+    });
+
+    await t.test('corpo di due note selezionate che vanno a capo: un solo passo per entrambe', async () => {
+      const frame = await open('insieme');
+      await tool(frame,'editorFreeTextButton',true);
+      for (const y of [560,360]) {
+        await note(frame,'insieme',200,y,GROWING);
+        await press(frame,'Escape');
+      }
+      const look = () => frame.evaluate(() => ({
+        notes: [...document.querySelectorAll('.freeTextEditor .internal')].map(box => [Number(box.style.fontSize.match(/([\d.]+)px/)[1]), box.childNodes.length]),
+        selected: document.querySelectorAll('.selectedEditor').length,
+      }));
+      await pick(frame,null,2);
+      const start = await look();
+      for (const size of [20,30,34]) await change(frame,'size',size);
+      const big = await look();
+      assert.ok(big.notes.every(([size,lines]) => size === 34 && lines > 1), 'entrambe ingrandite e a capo: ' + JSON.stringify(big));
+      assert.equal(big.selected, 2, 'la selezione resta');
+      await press(frame,'Control+z');
+      assert.deepEqual((await look()).notes, start.notes, 'un Annulla riporta entrambe');
+      assert.deepEqual((await save(frame)).map(a => [a.size, a.text]), start.notes.map(([size]) => [size, GROWING]));
+      await press(frame,'Control+y');
+      assert.deepEqual((await look()).notes, big.notes, 'un Ripristina le rifà entrambe');
+      await expect(frame, {undo:true, redo:false}, 'niente altro da ripristinare');
+      await tool(frame,'editorFreeTextButton',false);
       assert.deepEqual(errors, []);
     });
   });

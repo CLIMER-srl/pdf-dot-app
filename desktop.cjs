@@ -71,9 +71,6 @@ app.whenReady().then(async () => {
     if (!item) return new Response(null,{status:404});
     return new Response(await fs.readFile(item.file), {headers:{'Content-Type':item.type}});
   });
-  session.defaultSession.setPermissionRequestHandler((_contents,permission,callback,details) => {
-    callback(permission === 'clipboard-sanitized-write' && details.requestingUrl.startsWith('reader://local/'));
-  });
   session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_details,done) => done({cancel:true}));
   const backgroundTest = process.env.PDF_TEST_BACKGROUND === '1' && app.commandLine.hasSwitch('remote-debugging-port');
   const win = new BrowserWindow({
@@ -82,6 +79,14 @@ app.whenReady().then(async () => {
       preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
       backgroundThrottling:!backgroundTest,offscreen:backgroundTest
     }
+  });
+  session.defaultSession.setPermissionRequestHandler((contents,permission,callback,details) => {
+    // Only the reader shell may expand the native window, never a PDF frame.
+    if (permission === 'fullscreen') {
+      return callback(contents === win.webContents && details.isMainFrame &&
+        details.requestingUrl === 'reader://local/');
+    }
+    callback(permission === 'clipboard-sanitized-write' && details.requestingUrl.startsWith('reader://local/'));
   });
   // PDF.js cancels beforeunload for unsaved edits. Electron needs a native
   // confirmation to let the user leave a modified document.

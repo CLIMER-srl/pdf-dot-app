@@ -71,11 +71,11 @@ const EXPECTED = [
   {color:PINK, lines:['terzo', 'terzoB']},
   {color:PINK, lines:['quinta']},
 ];
-const checkMarks = (marks, label) => {
-  assert.equal(marks.length, EXPECTED.length, label + ': evidenziazioni');
+const checkMarks = (marks, label, expected = EXPECTED) => {
+  assert.equal(marks.length, expected.length, label + ': evidenziazioni');
   const sorted = [...marks].sort((a, b) => quadBoxes(b.quads)[0][1] - quadBoxes(a.quads)[0][1]);
   sorted.forEach((mark, i) => {
-    const want = EXPECTED[i];
+    const want = expected[i];
     sameColor(mark.color, want.color, `${label}, evidenziazione ${i + 1}`);
     const boxes = quadBoxes(mark.quads);
     assert.equal(boxes.length, want.lines.length, `${label}, evidenziazione ${i + 1}: righe`);
@@ -397,6 +397,20 @@ for (const engine of engines) {
       }, read);
       // Le lettere nere coprono parte del riquadro: basta che il colore sia il più presente.
       for (const p of probe) assert.ok(p.share > 0.4, `colore ${p.color} presente solo nel ${(p.share * 100).toFixed(0)} % del riquadro`);
+    });
+
+    await t.test('ricolora una sola evidenziazione del PDF riaperto', async () => {
+      const reopened = await frameOf('copia');
+      await tool(reopened, true);
+      await reopened.waitForFunction(() => document.querySelectorAll('.highlightEditor').length === 4);
+      await choose(reopened, 'secondo');
+      await reopened.locator('.selectedEditor .editToolbar .colorPicker').click();
+      await reopened.locator(`.selectedEditor .editToolbar .dropdown [data-color="${BLUE}"]`).click();
+      await deselect(reopened);
+      const marks = await standard(await save(reopened));
+      checkMarks(marks, 'copia ricolorata', EXPECTED.map((mark, i) => i === 1 ? {...mark, color:BLUE} : mark));
+      assert.ok(marks.every(m => m.ap), 'ogni evidenziazione conserva il suo aspetto (AP)');
+      await tool(reopened, false);
     });
 
     if (!desktop) await t.test('funziona offline dopo la build', async () => {

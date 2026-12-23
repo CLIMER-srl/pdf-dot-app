@@ -18654,13 +18654,14 @@ class TextLayerBuilder {
     div.addEventListener("copy", event => {
       if (!this.#enablePermissions) {
         const selection = document.getSelection();
-        const text = removeNullCharacters(normalizeUnicode(selection.toString()));
-        // The Windows WebKit port can lose a synchronous clipboardData override.
-        // Keep the native copy when the text layer needs no normalization.
-        if (text === selection.toString()) {
+        // The Windows WebKit port loses a synchronous clipboardData override, so
+        // it keeps the native copy (its user agent names macOS). Elsewhere write
+        // plain text only: native HTML would carry the layer's transparent color.
+        if (navigator.platform === "Win32" && /AppleWebKit(?!.*Chrome)/.test(navigator.userAgent)) {
           event.stopPropagation();
           return;
         }
+        const text = removeNullCharacters(normalizeUnicode(selection.toString()));
         event.clipboardData.setData("text/plain", text);
       }
       stopEvent(event);

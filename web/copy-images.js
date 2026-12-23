@@ -14,6 +14,14 @@ async function* pageImages(page, lib) {
       const objects = id.startsWith('g_') ? page.commonObjs : page.objs;
       const image = await new Promise((resolve, reject) => objects.get(id, resolve, reject));
       if (image) yield { image };
+    } else if (op === lib.OPS.paintImageMaskXObject) {
+      // 1-bit scans can be stored as masks. getOperatorList never groups them
+      // into the Repeat and Group forms, which exist only while rendering.
+      const id = args[0].data;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const image = await new Promise((resolve, reject) => page.objs.get(id, resolve, reject));
+      if (image) yield { image, mask: true };
     } else if (op === lib.OPS.paintInlineImageXObject) {
       yield { image: args[0] };
     } else if (op === lib.OPS.paintInlineImageXObjectGroup) {
@@ -22,12 +30,18 @@ async function* pageImages(page, lib) {
   }
 }
 
-function rasterSource(doc, lib, image) {
-  if (image.bitmap) return image.bitmap;
+function rasterSource(doc, lib, image, mask) {
+  if (image.bitmap && !mask) return image.bitmap;
   const canvas = doc.createElement('canvas');
   canvas.width = image.width;
   canvas.height = image.height;
-  lib.putBinaryImageData(canvas.getContext('2d'), image);
+  const ctx = canvas.getContext('2d');
+  if (image.bitmap) {
+    // A mask has only opacity: show it as black on white paper.
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(image.bitmap, 0, 0);
+  } else lib.putBinaryImageData(ctx, mask ? { ...image, kind: lib.ImageKind.GRAYSCALE_1BPP } : image);
   return canvas;
 }
 
@@ -62,8 +76,6 @@ export function attachImageCopy(view, app) {
   const status = dialog.querySelector('p');
   const list = dialog.querySelector('div');
   const close = dialog.querySelector('button');
-  close.textContent = t('Chiudi', 'Close');
-  list.setAttribute('aria-label', t('Immagini della pagina', 'Page images'));
   const nativeCopy = doc.createElement('div');
   // The viewer's general copy handler handles selected annotations. Keep a
   // native copy from the image preview within the dialog.
@@ -88,6 +100,9 @@ export function attachImageCopy(view, app) {
     const current = ++generation;
     let copyAttempt = 0;
     list.replaceChildren();
+    // All dialog text is set here: the language can change while the PDF is open.
+    close.textContent = t('Chiudi', 'Close');
+    list.setAttribute('aria-label', t('Immagini della pagina', 'Page images'));
     title.textContent = t('Immagini · Pagina ', 'Images · Page ') + pageNumber;
     status.textContent = t('Caricamento immagini…', 'Loading images…');
     dialog.showModal();
@@ -95,9 +110,9 @@ export function attachImageCopy(view, app) {
       const page = await app.pdfDocument.getPage(pageNumber);
       // Share a decoded source between entries from the same PDF.js image atlas.
       const sources = new WeakMap();
-      for await (const { image, crop = { x: 0, y: 0, w: image.width, h: image.height } } of pageImages(page, lib)) {
+      for await (const { image, mask, crop = { x: 0, y: 0, w: image.width, h: image.height } } of pageImages(page, lib)) {
         if (generation !== current || !dialog.open) return;
-        if (!sources.has(image)) sources.set(image, rasterSource(doc, lib, image));
+        if (!sources.has(image)) sources.set(image, rasterSource(doc, lib, image, mask));
         const source = sources.get(image);
         const button = doc.createElement('button');
         button.type = 'button';

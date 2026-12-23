@@ -53,6 +53,19 @@ async function verify(page,nativeDownload) {
   assert.equal(await page.locator('#exportFormat').inputValue(),'pdf');
   assert.equal(await page.locator('#range').inputValue(),'1-3');
   assert.equal(await page.locator('#partSize').isEnabled(),false);
+  if (nativeDownload) return;
+  // In inglese anche i file dentro l'archivio hanno un nome inglese.
+  await page.keyboard.press('Escape');
+  await page.locator('#toolsButton').click();
+  await page.locator('#readerLanguage').selectOption('en');
+  await page.keyboard.press('Escape');
+  await page.locator('#manage').click();
+  await page.locator('#exportFormat').selectOption('zip');
+  await page.locator('#partSize').fill('2');
+  const english = page.waitForEvent('download');
+  await page.getByRole('button',{name:'Export ZIP'}).click();
+  const parts = unzipSync(await fs.readFile(await (await english).path()));
+  assert.deepEqual(Object.keys(parts),['part-01.pdf','part-02.pdf']);
 }
 for (const engine of (process.env.PDF_TEST_ENGINES || 'msedge').split(',')) {
   test('Unione e divisione offline · '+engine,{timeout:45000},async t => {

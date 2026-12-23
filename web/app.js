@@ -134,6 +134,7 @@ function redraw() {
 el('readerLanguage').addEventListener('change', redraw);
 function activate(id, focusTab = false) {
   if (active !== id) activeTab()?.cancelNote?.();
+  const leaving = active !== id && document.activeElement?.matches('#frames iframe');
   active = id;
   const tab = tabs.get(id);
   if (tab && !tab.frame) {
@@ -156,7 +157,10 @@ function activate(id, focusTab = false) {
     el('frames').setAttribute('aria-labelledby', 'tab-' + id);
     const selected = el('tab-' + id);
     selected.scrollIntoView({block:'nearest',inline:'nearest'});
+    // WebKit keeps focus in a frame once it is hidden, so keys such as Delete
+    // would still change that document.
     if (focusTab) selected.focus();
+    else if (leaving) tab.frame.focus();
   } else {
     el('frames').removeAttribute('role');
     el('frames').removeAttribute('aria-labelledby');
