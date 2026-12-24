@@ -85,6 +85,18 @@ async function run(page, engine, desktop) {
   else await frame.locator('.page').first().click({position:{x:240,y:410}});
   const comment = frame.locator('#commentManagerTextInput');
   await comment.fill('Nota sulla scansione');
+  // Complete a pending tool shutdown just as the note requests its anchor.
+  await comment.evaluate(() => {
+    const bus = PDFViewerApplication.eventBus;
+    const dispatch = bus.dispatch;
+    bus.dispatch = function(name,detail) {
+      if (name === 'showannotationeditorui') {
+        bus.dispatch = dispatch;
+        dispatch.call(bus,'annotationeditormodechanged',{source:detail.source,mode:pdfjsLib.AnnotationEditorType.NONE});
+      }
+      return dispatch.call(bus,name,detail);
+    };
+  });
   await frame.locator('#commentManagerSaveButton').click();
   await frame.locator('.annotationCommentButton').first().waitFor();
   await frame.locator('.annotationCommentButton').first().click();

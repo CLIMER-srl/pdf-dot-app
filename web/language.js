@@ -2,6 +2,8 @@ const language = globalThis.document?.getElementById('readerLanguage');
 export const t = (it, en) => language?.value === 'en' ? en : it;
 
 const translations = new Map([
+  ['Vista divisa','Split view'],
+  ['Nuova finestra','New window'], ['Sposta scheda in nuova finestra','Move tab to new window'],
   ['Strumenti','Tools'], ['Tema scuro','Dark theme'], ['Organizza pagine','Organize pages'],
   ['＋ Apri PDF','＋ Open PDF'], ['Apri un documento','Open a document'],
   ['Trascina qui i tuoi PDF oppure selezionali dal dispositivo.','Drop PDF files here or choose them from your device.'],

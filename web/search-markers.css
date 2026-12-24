@@ -1,0 +1,52 @@
+/* The strip has its own room beside the scrollbar, so it never covers a page.
+   PDF.js leaves 11px free beside two facing pages: a wider strip would add a
+   horizontal scrollbar there. */
+#readerSearchMarks {
+  box-sizing: border-box;
+  position: absolute;
+  inset-block: var(--toolbar-height) 0;
+  inset-inline-end: 0;
+  width: 10px;
+  background: var(--toolbar-bg-color);
+  user-select: none;
+}
+#readerSearchMarks[hidden], #readerSearchMarks > [hidden] { display: none; }
+#viewerContainer:has(+ #readerSearchMarks:not([hidden])) { inset-inline-end: 10px; }
+#readerSearchMarks.near { cursor: pointer; }
+/* Redrawing replaces the marks: with one under the pointer, WebKit would miss
+   that the pointer leaves. The strip itself handles it. */
+#readerSearchMarks > * { pointer-events: none; }
+#readerSearchMarks i {
+  position: absolute;
+  inset-inline-start: 1px;
+  height: 3px;
+  border-radius: 1px;
+  background: light-dark(#a3108f, #ff9bf0);
+  transform: translateY(-50%);
+}
+/* The selected match also differs in shape, not only in colour. */
+#readerSearchMarks i.current {
+  inset-inline-start: 0;
+  width: 10px !important;
+  height: 9px;
+  border-radius: 5px 0 0 5px;
+  background: light-dark(#006400, #8be28b);
+  z-index: 1;
+}
+#readerSearchMarks span {
+  position: absolute;
+  z-index: 3; /* Above the list of previews in a narrow window. */
+  transform: translateY(-50%);
+  padding: .3rem .5rem;
+  border: 1px solid;
+  border-radius: .25rem;
+  background: var(--toolbar-bg-color);
+  color: var(--main-color);
+  font: message-box;
+  font-size: 12px;
+  white-space: nowrap;
+}
+@media (forced-colors: active) {
+  #readerSearchMarks i { forced-color-adjust: none; background: CanvasText; }
+  #readerSearchMarks i.current { background: Highlight; }
+}

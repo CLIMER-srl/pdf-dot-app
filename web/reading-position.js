@@ -6,7 +6,7 @@ export async function documentDigest(source) {
   return Array.from(digest, byte => byte.toString(16).padStart(2,'0')).join('');
 }
 
-export function readingPosition(fingerprint, view, digest) {
+export function readingPosition(fingerprint, view, digest, transferred) {
   let state = {};
   const ready = digest.then(id => {
     const key = 'pdf-reader-view-' + (id || fingerprint);
@@ -15,6 +15,7 @@ export function readingPosition(fingerprint, view, digest) {
       const old = saved ? JSON.parse(saved) : JSON.parse(view.localStorage.getItem('pdfjs.history'))?.files?.find(file => file?.fingerprint === fingerprint);
       if (old && typeof old === 'object' && !Array.isArray(old)) state = old;
     } catch {}
+    if (transferred) Object.assign(state, transferred);
     return key;
   });
 

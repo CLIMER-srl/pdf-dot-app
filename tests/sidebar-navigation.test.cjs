@@ -87,6 +87,17 @@ async function verify(page) {
   await toggle.press('Space');
   await details.waitFor();
   assert.equal(await toggle.getAttribute('aria-expanded'), 'true');
+  // Reproduce the WebKit race deterministically. Finish rendering a link's
+  // destination after focus has already moved to the disclosure button.
+  assert.ok(await toggle.evaluate(async button => {
+    const app = window.PDFViewerApplication;
+    const page = app.pdfViewer.getPageView(1);
+    button.nextElementSibling.focus();
+    await app.pdfLinkService.goToDestination([1,{name:'Fit'}]);
+    button.focus();
+    app.eventBus.dispatch('textlayerrendered',{source:page,pageNumber:2});
+    return document.activeElement === button;
+  }), 'Il rendering della pagina non deve togliere il focus al sottocapitolo');
   await toggle.click();
   await details.waitFor({ state: 'hidden' });
   await toggle.click();

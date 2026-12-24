@@ -1,4 +1,5 @@
 import { t } from './language.js';
+import { attachMarginCrop } from './margin-crop.js';
 // A reading layout combines PDF.js scrolling and page pairing. The native
 // controls remain available for other combinations such as horizontal scroll.
 export function attachPageLayout(view, app) {
@@ -33,6 +34,7 @@ export function attachPageLayout(view, app) {
   css.rel = 'stylesheet';
   css.href = new URL('./page-layout.css',import.meta.url).href;
   doc.head.append(css);
+  const stopCrop = attachMarginCrop(view, app, label);
 
   function sync() {
     const current = layouts.find(layout => layout.scroll === viewer.scrollMode && layout.spread === viewer.spreadMode);
@@ -55,6 +57,7 @@ export function attachPageLayout(view, app) {
   select.onfocus = sync;
   sync();
   return () => {
+    stopCrop();
     narrow.removeEventListener('change',placeZoomControl);
     zoomToolbar.append(zoom);
     for (const event of events) app.eventBus.off(event,sync);

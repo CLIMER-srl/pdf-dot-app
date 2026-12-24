@@ -46,7 +46,7 @@ export function placeNote(tab, tell, t) {
       focusCommentButton: () => container.focus({preventScroll:true}),
       set comment(value) {
         if (!value.trim()) return;
-        manager.switchToMode(HIGHLIGHT, () => {
+        const create = () => {
           const layer = page.annotationEditorLayer?.annotationEditorLayer;
           const editor = layer?.createAndAddNewEditor({offsetX:0,offsetY:0}, false, {
             boxes:[box], methodOfCreation:'note'
@@ -54,7 +54,22 @@ export function placeNote(tab, tell, t) {
           if (editor) editor.comment = value;
           else tell(t('Pagina non disponibile. Riprova.', 'Page unavailable. Try again.'));
           view.setTimeout(() => app.eventBus.dispatch('switchannotationeditormode', {source:view, mode:NONE}));
-        });
+        };
+        if (manager.getMode() === HIGHLIGHT) return create();
+        // A pending switch to NONE can finish first. switchToMode's one-shot
+        // callback would consume that event and lose the user's comment.
+        const ready = ({mode}) => {
+          if (mode !== HIGHLIGHT) return;
+          view.clearTimeout(timer);
+          app.eventBus.off('annotationeditormodechanged',ready);
+          create();
+        };
+        const timer = view.setTimeout(() => {
+          app.eventBus.off('annotationeditormodechanged',ready);
+          tell(t('Nota non inserita. Riprova.', 'Note not added. Try again.'));
+        },10000);
+        app.eventBus.on('annotationeditormodechanged',ready);
+        app.eventBus.dispatch('showannotationeditorui',{source:manager,mode:HIGHLIGHT});
       }
     }, Math.min(x, Math.max(0, view.innerWidth - 350)), y);
   }

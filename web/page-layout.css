@@ -5,6 +5,44 @@
   color: var(--main-color);
   text-align: start;
 }
+#toolbarContainer #toolbarViewer #pageNumber { font-size:13px; line-height:16px; }
+/* A split pane has its own viewport. Keep the editor and its popups
+   reachable without scrolling the entire iframe sideways. */
+@media (max-width:1050px) {
+  #mainContainer { min-width:0; }
+  #toolbarContainer { height:calc(2 * var(--toolbar-height)); }
+  #toolbarContainer #toolbarViewer {
+    display:grid; grid-template-columns:auto minmax(0,1fr);
+    grid-template-rows:repeat(2,minmax(0,1fr)); gap:2px;
+  }
+  /* WebKit underestimates the width of aspect-ratio buttons in nested
+     flex groups inside this grid. Size them from the toolbar row. */
+  #toolbarViewerLeft > .toolbarHorizontalGroup > .toolbarButton {
+    width:calc(var(--toolbar-height) - 2 * var(--toolbar-vertical-padding) - 1px);
+  }
+  #toolbarViewerMiddle { justify-content:flex-end; }
+  #toolbarViewerRight { grid-column:1 / -1; justify-content:flex-end; }
+  #toolbarContainer #toolbarViewer .toolbarButtonSpacer { display:none; }
+  #mainContainer :is(#viewerContainer,#readerSearchMarks) { top:calc(2 * var(--toolbar-height)); }
+  #toolbarContainer #loadingBar { top:100%; }
+  #toolbarViewer .toolbarButtonWithContainer { position:static; }
+  #toolbarViewer .doorHangerRight { inset-inline-end:4px; }
+  #toolbarViewer .doorHanger { inset-inline-start:4px; }
+  #toolbarViewer :is(.doorHanger,.doorHangerRight)::before,
+  #toolbarViewer :is(.doorHanger,.doorHangerRight)::after { display:none; }
+}
+@media (max-width:430px) {
+  #toolbarContainer #toolbarViewer #toolbarViewerLeft { margin-inline-start:0; }
+  #toolbarViewerRight { justify-content:space-between; }
+  #toolbarViewerRight .toolbarButtonWithContainer { width:min(7vw,29px); }
+  #toolbarViewerRight .verticalToolbarSeparator { display:none; }
+}
+@media (max-width:300px) {
+  #toolbarContainer #toolbarViewer {
+    grid-template-columns:210px 110px; overflow-x:auto; scrollbar-width:none;
+  }
+  #toolbarViewerRight .toolbarButtonWithContainer { width:22px; }
+}
 .readerPageLayout select {
   font: inherit;
   padding: .35rem;
@@ -16,4 +54,43 @@
 #secondaryToolbarButtonContainer > #scaleSelectContainer {
   display: flex;
   margin: .25rem .75rem .5rem;
+}
+.readerTrim {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  padding: .5rem .75rem;
+  color: var(--main-color);
+  cursor: pointer;
+}
+.readerTrim input { margin: 0; width: 1rem; height: 1rem; }
+.readerTrim:focus-within { outline: 2px solid currentColor; outline-offset: -3px; }
+.readerTrimStatus:not(:empty) {
+  display: block;
+  max-width: 17rem;
+  padding: 0 .75rem .45rem;
+  font-size: .85em;
+  color: var(--main-color);
+}
+/* Keep the original .page as the coordinate space for every PDF.js layer.
+   The clipping box must not become its offsetParent. */
+.pdfViewer .readerCropBox {
+  display: flow-root;
+  overflow: clip;
+  margin: 5px auto;
+  box-shadow: 0 1px 5px #0005;
+  background: white;
+}
+.pdfViewer .spread .readerCropBox,
+.pdfViewer:is(.scrollHorizontal,.scrollWrapped) .readerCropBox {
+  display: inline-block;
+  vertical-align: middle;
+  margin-inline: 5px;
+}
+.pdfViewer .readerCropBox > .page {
+  display: block;
+  border: none;
+  margin: 0;
+  left: var(--crop-x);
+  top: var(--crop-y);
 }

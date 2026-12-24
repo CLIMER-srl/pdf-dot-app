@@ -57,7 +57,18 @@ async function verify(page) {
   await frame.locator('#viewerContainer').evaluate(el => el.scrollTo(0,375));
   await zoom.selectOption('page-fit');
   await check('page-fit',[1],420);
-  await page.setViewportSize({width:980,height:650});
+  // WebKit used to let the page field overlap Next in the two-row toolbar.
+  // Check both breakpoints, then actually use the button at the reported width.
+  for (const width of [1051,1050,691,980]) {
+    await page.setViewportSize({width,height:650});
+    const bounds = await frame.evaluate(() => {
+      const rect = id => document.getElementById(id).getBoundingClientRect();
+      const next = rect('next'), field = rect('pageNumber'), row = rect('toolbarViewerLeft');
+      return {right:next.right,left:field.left,height:field.height,row:row.height};
+    });
+    assert.ok(bounds.right <= bounds.left && bounds.height <= bounds.row+1,
+      'Sovrapposizione nella barra a '+width+' px '+JSON.stringify(bounds));
+  }
   await check('page-fit',[1],420);
   await zoom.selectOption('page-width');
   await check('page-width',[1],420);

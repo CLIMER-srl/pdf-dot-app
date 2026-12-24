@@ -1,4 +1,5 @@
 import { t } from './language.js';
+import { reflowPage } from './text-reflow.js';
 
 const byId = id => document.getElementById(id);
 export function enableReading(activeTab,tell) {
@@ -31,6 +32,15 @@ export function enableReading(activeTab,tell) {
   });
 }
 
+const fontKey = 'reader.textSize';
+function preferredSize() {
+  try {
+    const saved = Number(localStorage.getItem(fontKey));
+    if (Number.isInteger(saved) && saved >= 14 && saved <= 36) return saved;
+  } catch { /* Local storage may be blocked. */ }
+  return 20;
+}
+
 function openText(tab) {
   const app = tab.app;
   const pdf = app.pdfDocument;
@@ -40,24 +50,71 @@ function openText(tab) {
   dialog.innerHTML = `
     <div class="readerHeading">
       <h2 id="readerTitle">${t('Lettura testo','Read text')}</h2>
-      <button id="leaveText">${t('Chiudi','Close')}</button>
+      <button id="flowText" aria-pressed="true">${t('Testo fluido','Reflow')}</button>
+      <button id="smallerText" aria-label="${t('Riduci carattere','Decrease text size')}">A−</button>
+      <button id="largerText" aria-label="${t('Ingrandisci carattere','Increase text size')}">A+</button>
+      <button id="leaveText" aria-label="${t('Chiudi','Close')}">×</button>
     </div>
+    <article tabindex="0" dir="auto"></article>
     <div class="readerControls">
-      <button id="previousText">${t('Precedente','Previous')}</button>
+      <button id="previousText" aria-label="${t('Precedente','Previous')}">← <span>${t('Precedente','Previous')}</span></button>
       <output id="textPage" aria-live="polite" aria-atomic="true"></output>
-      <button id="nextText">${t('Successiva','Next')}</button>
-    </div>
-    <article tabindex="0" dir="auto"></article>`;
+      <button id="nextText" aria-label="${t('Successiva','Next')}"><span>${t('Successiva','Next')}</span> →</button>
+    </div>`;
   document.body.append(dialog);
   const article = dialog.querySelector('article');
   const previous = byId('previousText'), next = byId('nextText');
   const label = byId('textPage');
-  let current = app.page, revision = 0;
+  const flow = byId('flowText'), smaller = byId('smallerText'), larger = byId('largerText');
+  let current = app.page, revision = 0, size = preferredSize(), data;
+  let fluid = true;
+  function resize() {
+    article.style.fontSize = size + 'px';
+    smaller.disabled = size <= 14;
+    larger.disabled = size >= 36;
+  }
+  function display() {
+    if (!data) return;
+    if (!fluid || !data.paragraphs.length) {
+      article.textContent = data.original || t(
+        'Questa pagina non contiene testo estraibile. Potrebbe essere una scansione.',
+        'This page has no extractable text. It may be a scan.');
+      return;
+    }
+    const fragment = document.createDocumentFragment();
+    for (const {text,heading} of data.paragraphs) {
+      const paragraph = document.createElement(heading ? 'h3' : 'p');
+      paragraph.dir = 'auto';
+      paragraph.textContent = text;
+      fragment.append(paragraph);
+    }
+    article.replaceChildren(fragment);
+  }
+  function keepPosition(update) {
+    const progress = article.scrollTop / Math.max(1,article.scrollHeight - article.clientHeight);
+    update();
+    article.scrollTop = progress * (article.scrollHeight - article.clientHeight);
+  }
+  function adjustSize(delta) {
+    size += delta;
+    keepPosition(resize);
+    try { localStorage.setItem(fontKey,String(size)); } catch { /* Session only. */ }
+  }
+  smaller.onclick = () => adjustSize(-2);
+  larger.onclick = () => adjustSize(2);
+  resize();
+  flow.onclick = () => {
+    fluid = !fluid;
+    flow.setAttribute('aria-pressed',String(fluid));
+    keepPosition(display);
+  };
   async function render(number) {
     if (number < 1 || number > pdf.numPages) return;
     const token = ++revision;
     current = number;
-    app.page = number;
+    if (app.page !== number) app.page = number;
+    data = null;
+    flow.disabled = true;
     previous.disabled = number === 1;
     next.disabled = number === pdf.numPages;
     label.textContent = t('Pagina ','Page ') + number + t(' di ',' of ') + pdf.numPages;
@@ -66,17 +123,12 @@ function openText(tab) {
     article.replaceChildren();
     try {
       const page = await pdf.getPage(number);
+      if (token !== revision) return;
       const content = await page.getTextContent();
       if (token !== revision) return;
-      let text = '';
-      for (const item of content.items) {
-        if (typeof item.str !== 'string') continue;
-        text += item.str;
-        if (item.hasEOL) text += '\n';
-      }
-      article.textContent = text.trim() || t(
-        'Questa pagina non contiene testo estraibile. Potrebbe essere una scansione.',
-        'This page has no extractable text. It may be a scan.');
+      data = reflowPage(content.items);
+      flow.disabled = !data.paragraphs.length;
+      display();
       if (content.lang) article.lang = content.lang;
       else article.removeAttribute('lang');
     } catch {

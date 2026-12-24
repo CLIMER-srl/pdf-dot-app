@@ -5007,18 +5007,23 @@ function getPageSizeInches({
     height: changeOrientation ? width : height
   };
 }
+// PDF Reader keeps the PDF page at its full size inside a clipped reading
+// box. Use the box for layout and the original page for PDF coordinates.
+function layoutBox(view) {
+  return view.readerCrop?.box ?? view.div;
+}
 function backtrackBeforeAllVisibleElements(index, views, top) {
   if (index < 2) {
     return index;
   }
-  let elt = views[index].div;
+  let elt = layoutBox(views[index]);
   let pageTop = elt.offsetTop + elt.clientTop;
   if (pageTop >= top) {
-    elt = views[index - 1].div;
+    elt = layoutBox(views[index - 1]);
     pageTop = elt.offsetTop + elt.clientTop;
   }
   for (let i = index - 2; i >= 0; --i) {
-    elt = views[i].div;
+    elt = layoutBox(views[i]);
     if (elt.offsetTop + elt.clientTop + elt.clientHeight <= pageTop) {
       break;
     }
@@ -5042,12 +5047,12 @@ function getVisibleElements({
   const left = scrollEl.scrollLeft,
     right = left + scrollEl.clientWidth;
   function isElementBottomAfterViewTop(view) {
-    const element = view.div;
+    const element = layoutBox(view);
     const elementBottom = element.offsetTop + element.clientTop + element.clientHeight;
     return elementBottom > top;
   }
   function isElementNextAfterViewHorizontally(view) {
-    const element = view.div;
+    const element = layoutBox(view);
     const elementLeft = element.offsetLeft + element.clientLeft;
     const elementRight = elementLeft + element.clientWidth;
     return rtl ? elementLeft < right : elementRight > left;
@@ -5062,7 +5067,7 @@ function getVisibleElements({
   let lastEdge = horizontal ? right : -1;
   for (let i = firstVisibleElementInd; i < numViews; i++) {
     const view = views[i],
-      element = view.div;
+      element = layoutBox(view);
     const currentWidth = element.offsetLeft + element.clientLeft;
     const currentHeight = element.offsetTop + element.clientTop;
     const viewWidth = element.clientWidth,
@@ -5086,15 +5091,17 @@ function getVisibleElements({
     const fractionHeight = (viewHeight - hiddenHeight) / viewHeight,
       fractionWidth = (viewWidth - hiddenWidth) / viewWidth;
     const percent = fractionHeight * fractionWidth * 100 | 0;
+    const dx = view.readerCrop ? currentWidth - view.div.offsetLeft - view.div.clientLeft : 0;
+    const dy = view.readerCrop ? currentHeight - view.div.offsetTop - view.div.clientTop : 0;
     visible.push({
       id: view.id,
-      x: currentWidth,
-      y: currentHeight,
-      visibleArea: percent === 100 ? null : {
-        minX,
-        minY,
-        maxX: Math.min(viewRight, right) - currentWidth,
-        maxY: Math.min(viewBottom, bottom) - currentHeight
+      x: currentWidth - dx,
+      y: currentHeight - dy,
+      visibleArea: percent === 100 && !view.readerCrop ? null : {
+        minX: minX + dx,
+        minY: minY + dy,
+        maxX: Math.min(viewRight, right) - currentWidth + dx,
+        maxY: Math.min(viewBottom, bottom) - currentHeight + dy
       },
       view,
       percent,
@@ -5827,6 +5834,9 @@ class PDFLinkService {
     if (!this.pdfDocument) {
       return;
     }
+    // A late text layer must not steal a subsequent keystroke from the
+    // outline, another control or a different document.
+    const navigationFocus = document.activeElement;
     let namedDest, explicitDest, pageNumber;
     if (typeof dest === "string") {
       namedDest = dest;
@@ -5873,8 +5883,11 @@ class PDFLinkService {
     const ac = new AbortController();
     this.eventBus.on("textlayerrendered", evt => {
       if (evt.pageNumber === pageNumber) {
-        evt.source.textLayer.div.focus();
         ac.abort();
+        if (this.page === pageNumber && document.hasFocus() &&
+            document.activeElement === navigationFocus) {
+          evt.source.textLayer?.div.focus();
+        }
       }
     }, {
       signal: ac.signal,
@@ -20444,7 +20457,7 @@ class PDFViewer {
         for (let i = 0, ii = this.#savedPageViews.length; i < ii; i++) {
           const page = this.#savedPageViews[i];
           page.updatePageNumber(i + 1);
-          fragment.append(page.div);
+          fragment.append(layoutBox(page));
         }
         viewerElement.replaceChildren(fragment);
         this.#annotationEditorUIManager?.endUpdatePages();
@@ -20493,10 +20506,8 @@ class PDFViewer {
     const viewerElement = this._scrollMode === ScrollMode.PAGE ? null : this.viewer;
     if (viewerElement) {
       const fragment = document.createDocumentFragment();
-      for (const {
-        div
-      } of newPages) {
-        fragment.append(div);
+      for (const page of newPages) {
+        fragment.append(layoutBox(page));
       }
       viewerElement.replaceChildren(fragment);
     }
@@ -20563,7 +20574,7 @@ class PDFViewer {
     state.pages.length = 0;
     if (this._spreadMode === SpreadMode.NONE && !this.isInPresentationMode) {
       const pageView = this._pages[pageNumber - 1];
-      viewer.append(pageView.div);
+      viewer.append(layoutBox(pageView));
       state.pages.push(pageView);
     } else {
       const pageIndexSet = new Set(),
@@ -20589,7 +20600,7 @@ class PDFViewer {
         if (!pageView) {
           continue;
         }
-        spread.append(pageView.div);
+        spread.append(layoutBox(pageView));
         state.pages.push(pageView);
       }
       viewer.append(spread);
@@ -20612,10 +20623,8 @@ class PDFViewer {
     this.update();
   }
   #scrollIntoView(pageView, pageSpot = null) {
-    const {
-      div,
-      id
-    } = pageView;
+    const { id } = pageView;
+    const div = pageSpot ? pageView.div : layoutBox(pageView);
     if (this._currentPageNumber !== id) {
       this._setCurrentPageNumber(id);
     }
@@ -20778,15 +20787,16 @@ class PDFViewer {
       } else if (this._scrollMode === ScrollMode.HORIZONTAL) {
         [hPadding, vPadding] = [vPadding, hPadding];
       }
-      let width = currentPage.width / currentPage.scale * this.#pageWidthScaleFactor;
-      let height = currentPage.height / currentPage.scale;
+      const sheetWidth = currentPage.readerCrop?.width ?? currentPage.width / currentPage.scale;
+      let width = sheetWidth * this.#pageWidthScaleFactor;
+      let height = currentPage.readerCrop?.height ?? currentPage.height / currentPage.scale;
       if ((value === "page-width" || value === "page-fit") && this.#pageWidthScaleFactor === 2) {
         const index = this._currentPageNumber - 1;
         const partner = this._pages[index + (index % 2 === this._spreadMode - 1 ? 1 : -1)];
-        width = currentPage.width / currentPage.scale;
+        width = sheetWidth;
         if (partner) {
-          width += partner.width / partner.scale;
-          height = Math.max(height, partner.height / partner.scale);
+          width += partner.readerCrop?.width ?? partner.width / partner.scale;
+          height = Math.max(height, partner.readerCrop?.height ?? partner.height / partner.scale);
         }
       }
       const pageWidthScale = (this.container.clientWidth - hPadding) / width;
@@ -21256,7 +21266,7 @@ class PDFViewer {
       viewer.textContent = "";
       if (this._spreadMode === SpreadMode.NONE) {
         for (const pageView of this._pages) {
-          viewer.append(pageView.div);
+          viewer.append(layoutBox(pageView));
         }
       } else {
         const parity = this._spreadMode - 1;
@@ -21270,7 +21280,7 @@ class PDFViewer {
             spread = spread.cloneNode(false);
             viewer.append(spread);
           }
-          spread.append(pages[i].div);
+          spread.append(layoutBox(pages[i]));
         }
       }
       this.l10n.resume();

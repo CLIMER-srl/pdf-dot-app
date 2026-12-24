@@ -1,0 +1,83 @@
+/* Loaded in the PDF.js frame: uses the colours of its sidebar. */
+#bookmarksView {
+  box-sizing: border-box;
+  padding: 12px 8px;
+  color: var(--views-text-color);
+  font: menu;
+}
+#bookmarksView[hidden],
+#viewsManagerHeaderLabel[hidden] {
+  display: none;
+}
+#bookmarksView button {
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#bookmarksView button:enabled:hover {
+  background: var(--button-hover-bg);
+}
+#bookmarksView button:focus-visible,
+#bookmarksView input:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+#bookmarksView .readerBookmarkAdd {
+  width: 100%;
+  padding: 7px 4px;
+  border-color: var(--views-button-border-color);
+  background: var(--button-bg);
+}
+#bookmarksView button:disabled {
+  opacity: .6;
+  cursor: default;
+}
+#bookmarksView p {
+  margin: 10px 4px;
+}
+#bookmarksView .readerBookmarkStatus:empty {
+  margin: 0; /* Kept in place, so screen readers notice its messages. */
+}
+#bookmarksView ul {
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#bookmarksView li {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+#bookmarksView .readerBookmarkOpen {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 6px 4px;
+  text-align: start;
+}
+#bookmarksView .readerBookmarkName {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+#bookmarksView .readerBookmarkOpen small {
+  opacity: .8;
+}
+#bookmarksView .readerBookmarkRename,
+#bookmarksView .readerBookmarkRemove {
+  flex: 0 0 28px;
+  padding: 0;
+  font-size: 16px;
+}
+#bookmarksView input {
+  flex: 1;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: 2px 0;
+  padding: 6px 4px;
+  font: inherit;
+}

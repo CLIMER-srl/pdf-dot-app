@@ -1,4 +1,5 @@
 import { parseOrder } from './page-order.js';
+import { activeFrame } from './split-view.js';
 
 const paperSizes = { A4: [210, 297], A3: [297, 420], Letter: [215.9, 279.4] };
 const pointsPerMm = 72 / 25.4;
@@ -228,7 +229,7 @@ document.addEventListener('webviewerloaded', event => {
 
 window.addEventListener('keydown', event => {
   if (!(event.ctrlKey || event.metaKey) || event.altKey || event.key.toLowerCase() !== 'p') return;
-  const frame = document.querySelector('#frames iframe:not([hidden])');
+  const frame = activeFrame();
   if (!frame) return;
   event.preventDefault();
   frame.contentWindow.PDFViewerApplication?.triggerPrinting();

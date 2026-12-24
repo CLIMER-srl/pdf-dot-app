@@ -546,7 +546,8 @@ async function attach(view) {
       button.focus();
       return;
     }
-    if (!active) return;
+    // Nel nome di un segnalibro i tasti sono del campo.
+    if (!active || event.target.closest?.('#bookmarksView input')) return;
     const polygon = gesture?.kind === 'polygon';
     if (event.key === 'Escape') {
       if (gesture) cancel();

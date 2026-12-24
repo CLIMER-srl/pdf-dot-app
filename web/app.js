@@ -1,4 +1,5 @@
-import { documents, documentNames } from './session.js';
+import { documents } from './session.js';
+import { restoreAvailable, tabWindows } from './tab-windows.js';
 import { watchDraft } from './recovery.js';
 import { enableReading } from './accessible-reading.js';
 import { attachNavigation } from './navigation.js';
@@ -15,6 +16,7 @@ import { t } from './language.js';
 import { attachDocumentActions } from './document-actions.js';
 import { signatureStorage } from './private-data.js';
 import { attachProfiles } from './profiles.js';
+import { enableSplitView } from './split-view.js';
 const el = id => document.getElementById(id);
 const tabs = new Map();
 let active;
@@ -25,6 +27,8 @@ el('choose').onclick = el('open').onclick = () => fileInput.click();
 fileInput.onchange = () => { addFiles([...fileInput.files]); fileInput.value = ''; };
 const mobile = attachMobile(addFiles, tell);
 const activeTab = () => tabs.get(active);
+const windows = tabWindows({tabs,activeTab,activate,detach,tell,mobile});
+const split = enableSplitView({tabs,activeTab,activate,ensureFrame,addFiles});
 enableReading(activeTab,tell);
 attachDocumentActions(activeTab, tell, addFiles, mobile);
 attachProfiles(activeTab, tell);
@@ -44,7 +48,7 @@ function acceptDrop(event) {
 }
 for (const type of ['dragover','drop']) window.addEventListener(type, acceptDrop, true);
 
-function addFiles(files) {
+function addFiles(files, activateNow = true) {
   let selected;
   for (const file of files) {
     if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') { tell(t('Seleziona un file PDF.', 'Select a PDF file.')); continue; }
@@ -52,15 +56,18 @@ function addFiles(files) {
     const tab = { id, name: file.name, data: file.arrayBuffer() };
     tabs.set(id, tab);
     selected = id;
-    tab.saving = tab.data.then(bytes => documents('readwrite', store => store.put({ id, name:tab.name, bytes }))).then(() => {
+    tab.saving = Promise.all([tab.data,windows.hold(tab)]).then(([bytes]) =>
+      documents('readwrite', store => store.put({ id, name:tab.name, bytes }))).then(() => {
       if (!tab.frame) tab.data = null;
     }).catch(() => {
       if (tabs.has(id)) tell(t('Salvataggio locale non riuscito per ', 'Local save failed for ') + file.name + t('. La scheda è disponibile fino alla chiusura.', '. The tab is available until closed.'));
     });
   }
-  if (selected) activate(selected);
+  if (selected && activateNow) activate(selected);
+  return selected;
 }
 function redraw() {
+  windows.sync();
   for (const button of document.querySelectorAll('[data-needs-pdf]')) button.hidden = !active;
   el('welcome').hidden = !!tabs.size;
   el('manage').hidden = !active;
@@ -77,6 +84,7 @@ function redraw() {
     name.tabIndex = tab.id === active ? 0 : -1;
     name.setAttribute('aria-current', String(tab.id === active));
     name.onclick = () => activate(tab.id, true);
+    windows.bind(name,tab);
     const close = document.createElement('button');
     close.textContent = '×';
     close.tabIndex = tab.id === active ? 0 : -1;
@@ -96,7 +104,7 @@ function redraw() {
       event.preventDefault();
     };
     close.onclick = async () => {
-      if (tab.closing) return;
+      if (tab.closing || tab.moving) return;
       if (!tab.stopDraft && !tab.saving) {
         try { tab.hasDraft = !!(await documents('readonly', store => store.get(tab.id)))?.draft; }
         catch { tell(t('Impossibile controllare la bozza locale. Riprova a chiudere la scheda.', 'Cannot check the local draft. Try closing the tab again.')); return; }
@@ -112,31 +120,33 @@ function redraw() {
         tab.closing = false;
         if (tab.hasDraft) return;
       }
-      tab.stopDraft?.();
       try { localStorage.removeItem('reader-order-' + tab.id); } catch {}
-      tab.life?.abort();
-      tab.cancelNote?.();
-      tab.stopNavigation?.();
-      tab.stopSearch?.();
-      tab.stopLayout?.();
-      tab.stopSidebar?.();
-      tab.stopImageCopy?.();
-      tab.frame?.remove();
-      const ids = [...tabs.keys()];
-      const index = ids.indexOf(tab.id);
-      tabs.delete(tab.id);
-      activate(active === tab.id ? ids[index+1] ?? ids[index-1] : active, true);
+      detach(tab);
     };
     group.append(name, close); el('tabs').append(group);
-    if (tab.frame) tab.frame.hidden = tab.id !== active;
   }
+  split.sync();
+}
+// Closing deletes the record above. Moving only releases the local viewer.
+function detach(tab) {
+  tab.stopDraft?.();
+  tab.life?.abort();
+  tab.cancelNote?.();
+  tab.stopNavigation?.();
+  tab.stopSearch?.();
+  tab.stopLayout?.();
+  tab.stopSidebar?.();
+  tab.stopImageCopy?.();
+  tab.frame?.remove();
+  tab.release?.();
+  const ids = [...tabs.keys()];
+  const index = ids.indexOf(tab.id);
+  tabs.delete(tab.id);
+  const peer = split.remove(tab.id);
+  activate(active === tab.id ? peer ?? ids[index+1] ?? ids[index-1] : active, true);
 }
 el('readerLanguage').addEventListener('change', redraw);
-function activate(id, focusTab = false) {
-  if (active !== id) activeTab()?.cancelNote?.();
-  const leaving = active !== id && document.activeElement?.matches('#frames iframe');
-  active = id;
-  const tab = tabs.get(id);
+function ensureFrame(tab) {
   if (tab && !tab.frame) {
     tab.life = new AbortController();
     tab.frame = document.createElement('iframe');
@@ -145,10 +155,23 @@ function activate(id, focusTab = false) {
     tab.frame.src = 'vendor/pdfjs/web/viewer.html?file=';
     el('frames').append(tab.frame);
   }
+}
+function activate(id, focusTab = false, fromPane = false) {
+  if (active !== id) activeTab()?.cancelNote?.();
+  const leaving = active !== id && document.activeElement?.matches('#frames iframe');
+  split.select(id);
+  active = id;
+  const tab = tabs.get(id);
+  ensureFrame(tab);
   if (sessionRestored) {
     try {
-      localStorage.setItem('pdf-reader-tabs', JSON.stringify([...tabs.values()].map(t => [t.id,t.name])));
-      localStorage.setItem('pdf-reader-active', id || '');
+      const order = JSON.stringify([...tabs.values()].map(t => [t.id,t.name]));
+      if (id) {
+        localStorage.setItem('pdf-reader-tabs',order);
+        localStorage.setItem('pdf-reader-active',id);
+      }
+      sessionStorage.setItem('pdf-reader-tabs',order);
+      sessionStorage.setItem('pdf-reader-active',id || '');
     } catch {}
   }
   redraw();
@@ -160,7 +183,7 @@ function activate(id, focusTab = false) {
     // WebKit keeps focus in a frame once it is hidden, so keys such as Delete
     // would still change that document.
     if (focusTab) selected.focus();
-    else if (leaving) tab.frame.focus();
+    else if (leaving && !fromPane) tab.frame.focus();
   } else {
     el('frames').removeAttribute('role');
     el('frames').removeAttribute('aria-labelledby');
@@ -171,6 +194,8 @@ document.addEventListener('webviewerloaded', async event => {
   const view = event.detail.source;
   const tab = [...tabs.values()].find(t => t.frame?.contentWindow === view);
   if (!tab) return;
+  windows.listen(view);
+  split.watch(tab,view);
   view.PDFViewerApplicationOptions.setAll({
     localeProperties: { lang: t('it', 'en-US') },
     disablePreferences: true, enableScripting: false, enableSignatureEditor: true,
@@ -191,17 +216,18 @@ document.addEventListener('webviewerloaded', async event => {
   try {
     await tab.app.initializedPromise;
     const data = tab.data;
-    const saved = data ? null : await documents('readonly', store => store.get(tab.id));
+    const saved = data ? null : tab.received ?? await documents('readonly', store => store.get(tab.id));
+    delete tab.received;
     // The viewer's worker takes ownership of its buffer. Keep the original
     // intact for the session write, which can still be waiting for storage.
     const bytes = data ? (await data).slice(0) : saved.draft || saved.bytes || await saved.file.arrayBuffer();
     const digest = documentDigest(saved?.bytes || (saved?.draft && saved.file) || bytes).catch(() => null);
-    tab.app.externalServices.createViewHistory = fingerprint => readingPosition(fingerprint, view, digest);
+    tab.app.externalServices.createViewHistory = fingerprint => readingPosition(fingerprint, view, digest,tab.position);
     tab.data = null;
-    if (!tabs.has(tab.id)) return;
-    tab.stopSidebar = attachSidebarNavigation(view, tab.app);
+    if (tabs.get(tab.id) !== tab) return;
+    tab.stopSidebar = attachSidebarNavigation(view, tab.app, digest);
     await tab.app.open({ data: new Uint8Array(bytes), filename: tab.name });
-    if (!tabs.has(tab.id) || !tab.app.pdfDocument) return;
+    if (tabs.get(tab.id) !== tab || !tab.app.pdfDocument) return;
     tab.hasDraft = !!saved?.draft;
     if (tab.hasDraft) tell(t('Bozza recuperata · ', 'Draft recovered · ') + tab.name);
     tab.stopDraft = watchDraft(tab, view, saved?.revision || 0, tell);
@@ -209,7 +235,11 @@ document.addEventListener('webviewerloaded', async event => {
     tab.stopSearch = attachSearchResults(view, tab.app);
     tab.stopLayout = attachPageLayout(view, tab.app);
     tab.stopImageCopy = attachImageCopy(view, tab.app);
-  } catch { if (tabs.has(tab.id)) tell(t('Impossibile aprire ', 'Could not open ') + tab.name + t('. Verifica il file e la password.', '. Check the file and password.')); }
+    tab.opened?.(true);
+  } catch {
+    tab.opened?.(false);
+    if (tabs.get(tab.id) === tab) tell(t('Impossibile aprire ', 'Could not open ') + tab.name + t('. Verifica il file e la password.', '. Check the file and password.'));
+  }
 });
 el('manage').onclick = async () => {
   const tab = tabs.get(active);
@@ -217,24 +247,29 @@ el('manage').onclick = async () => {
   const { organize } = await import('./organizer.js');
   organize(tab);
 };
-try {
-  const existing = await documentNames();
-  let last, order;
-  try { last = localStorage.getItem('pdf-reader-active'); } catch {}
-  try { order = JSON.parse(localStorage.getItem('pdf-reader-tabs')); } catch {}
-  const openedDuringRestore = [...tabs.values()];
-  tabs.clear();
+let last;
+function restore(existing) {
+  let order;
+  try { last = sessionStorage.getItem('pdf-reader-active') || localStorage.getItem('pdf-reader-active'); } catch {}
+  try { order = JSON.parse(sessionStorage.getItem('pdf-reader-tabs') || localStorage.getItem('pdf-reader-tabs')); } catch {}
+  const restored = [];
   if (Array.isArray(order)) {
     for (const entry of order) {
       if (!Array.isArray(entry)) continue;
       const [id, name] = entry;
       if (!existing.has(id)) continue;
-      tabs.set(id, {id, name:existing.get(id) || (typeof name === 'string' && name) || t('Documento PDF', 'PDF document')});
+      restored.push({id, name:existing.get(id) || (typeof name === 'string' && name) || t('Documento PDF', 'PDF document')});
       existing.delete(id);
     }
   }
-  for (const [id, name] of existing) tabs.set(id, {id,name:name || t('Documento PDF', 'PDF document')});
-  for (const tab of openedDuringRestore) tabs.set(tab.id, tab);
+  for (const [id, name] of existing) restored.push({id,name:name || t('Documento PDF', 'PDF document')});
+  const openedDuringRestore = [...tabs.values()];
+  tabs.clear();
+  for (const tab of [...restored,...openedDuringRestore]) tabs.set(tab.id,tab);
+  return restored;
+}
+try {
+  if (!await windows.launch()) await restoreAvailable(restore);
   sessionRestored = true;
   activate(active ?? (tabs.has(last) ? last : tabs.keys().next().value));
 } catch { tell(t('La sessione locale non è disponibile. Puoi comunque aprire un PDF.', 'Local session unavailable. You can still open a PDF.')); }

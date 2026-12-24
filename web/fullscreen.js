@@ -2,7 +2,7 @@ import { t } from './language.js';
 // Lettura a schermo intero con le barre del lettore nascoste.
 // Usa il fullscreen di sistema se disponibile, altrimenti una modalità lettura nella finestra.
 const root = document.documentElement;
-const activeFrame = () => [...document.querySelectorAll('#frames iframe')].find(frame => !frame.hidden);
+import { activeFrame } from './split-view.js';
 // Il visualizzatore ha una CSP che vieta gli stili in linea: serve un file dalla stessa origine.
 const frameStyle = new URL('fullscreen-frame.css', import.meta.url).href;
 
@@ -170,5 +170,5 @@ for (const type of ['fullscreenchange', 'webkitfullscreenchange']) {
     else leaveFullscreen();
   });
 }
-new MutationObserver(sync).observe(document.getElementById('frames'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(sync).observe(document.getElementById('frames'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden','data-current'] });
 sync();

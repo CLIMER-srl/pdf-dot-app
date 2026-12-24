@@ -5,7 +5,7 @@ import { t } from './language.js';
 // serialized edits after user activity, including undo back to empty storage.
 export function watchDraft(tab, view, revision, notify) {
   const pdf = tab.app.pdfDocument;
-  let savedHash = '', running = false, disposed = false, pending = false;
+  let savedHash = '', running = null, disposed = false, pending = false;
   let timer;
   const drawingPointers = new Set();
   let inkLayer;
@@ -43,11 +43,24 @@ export function watchDraft(tab, view, revision, notify) {
   const observer = new MutationObserver(visibility);
   observer.observe(tab.frame,{attributes:true,attributeFilter:['hidden']});
   document.addEventListener('visibilitychange',visibility);
-  async function flush() {
+  function flush() {
     timer = undefined;
     if (disposed || running || drawingPointers.size) return;
-    running = true;
     pending = false;
+    running = persist().finally(() => {
+      running = null;
+      if (pending) schedule();
+    });
+    return running;
+  }
+  // A move must include edits made during the debounce or an earlier write.
+  tab.flushDraft = async () => {
+    if (running) await running;
+    clearTimeout(timer);
+    await flush();
+    return !disposed && !drawingPointers.size && savedHash === pdf.annotationStorage.serializable.hash;
+  };
+  async function persist() {
     try {
       if (inkLayer) {
         // PDF.js keeps successive strokes outside annotationStorage until its
@@ -76,9 +89,6 @@ export function watchDraft(tab, view, revision, notify) {
       notify(t('Bozza salvata sul dispositivo · ', 'Draft saved on device · ') + tab.name);
     } catch {
       if (!disposed) notify(t('Bozza non salvata per ' + tab.name + '. Scarica il PDF per conservare le modifiche.', 'Draft not saved for ' + tab.name + '. Download the PDF to keep your edits.'));
-    } finally {
-      running = false;
-      if (pending) schedule();
     }
   }
   function stop() {

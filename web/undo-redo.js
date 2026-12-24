@@ -1,4 +1,5 @@
 import { t } from './language.js';
+import { activeFrame } from './split-view.js';
 // Annulla e Ripristina per le annotazioni del PDF attivo, senza modificare web/vendor.
 //
 // PDF.js 6.5 ha una cronologia per documento (CommandManager dentro
@@ -186,7 +187,7 @@ export function shortcut(event) {
 
 const controllers = new WeakMap(); // finestra del visualizzatore → comandi
 const visibleRun = () => {
-  const frame = [...document.querySelectorAll('#frames iframe')].find(f => !f.hidden);
+  const frame = activeFrame();
   return frame && controllers.get(frame.contentWindow);
 };
 

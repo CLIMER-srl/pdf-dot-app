@@ -1,4 +1,5 @@
 import { t } from './language.js';
+import { activeFrame } from './split-view.js';
 // Screenshot di un'area: l'utente delimita un rettangolo su una pagina della scheda attiva
 // e lo esporta in PNG. Il rettangolo è conservato in coordinate della pagina PDF (punti) e
 // il ritaglio viene disegnato da PDF.js alla risoluzione scelta, indipendente dallo zoom.
@@ -121,7 +122,6 @@ if (typeof document !== 'undefined' && document.querySelector('header nav')) set
 function setup() {
   const el = id => document.getElementById(id);
   const tell = text => { const out = el('message'); if (out) out.textContent = text; };
-  const activeFrame = () => [...document.querySelectorAll('#frames iframe')].find(frame => !frame.hidden);
 
   const toggle = document.createElement('button');
   toggle.type = 'button';
@@ -175,7 +175,7 @@ function setup() {
     toggle.hidden = !frame || !!mode;
     if (mode && mode.frame !== frame) stop();
   };
-  new MutationObserver(sync).observe(el('frames'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
+  new MutationObserver(sync).observe(el('frames'), { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden','data-current'] });
   sync();
 
   // Geometria della pagina nella finestra principale: angolo del contenuto e fattore

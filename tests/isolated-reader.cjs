@@ -7,7 +7,7 @@ process.env.PLAYWRIGHT_BROWSERS_PATH ||= path.resolve('.browsers');
 const { chromium, firefox, webkit, _electron } = require('playwright-core');
 const server = require('../serve.cjs');
 
-module.exports = function suite(name, run) {
+module.exports = function suite(name, run, {phone = false} = {}) {
   before(() => new Promise((ok,fail) => {
     server.once('error',fail);
     server.listen(0,'127.0.0.1',ok);
@@ -34,7 +34,9 @@ module.exports = function suite(name, run) {
     if (engine === 'windows') profile = await fs.mkdtemp(path.join(os.tmpdir(),'reader-isolated-'));
     else {
       browser = await type.launch(type === chromium ? {channel:engine} : {});
-      ctx = await browser.newContext();
+      ctx = await browser.newContext(phone ? {
+        viewport:{width:320,height:640}, hasTouch:true, isMobile:type !== firefox
+      } : {});
     }
     async function launch() {
       if (profile) {

@@ -339,7 +339,8 @@ async function attach(view) {
   // Nessun clic residuo dopo il gesto (PDF.js lo leggerebbe come clic sulla pagina).
   container.addEventListener('click', event => { if (active) event.stopPropagation(); }, true);
   view.addEventListener('keydown', event => {
-    if (!active) return;
+    // Nel nome di un segnalibro i tasti sono del campo.
+    if (!active || event.target.closest?.('#bookmarksView input')) return;
     if (keyboard && event.target === area) {
       const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
       if (event.key !== 'Escape' && event.key !== 'Enter' && !step) return; // F6, zoom, rotazione…

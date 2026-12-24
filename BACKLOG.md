@@ -10,21 +10,21 @@
 - [x] [P0] Adatta alla pagina, adatta alla larghezza e dimensioni reali (Windows e web, anche in finestra stretta e con pagine affiancate di formati diversi)
 - [x] [P0] Vista singola, continua e doppia pagina (Windows e web)
 - [x] [P0] Miniature e indice (Windows e web offline, capitoli annidati navigabili da tastiera e posizione indipendente per scheda)
-- [ ] [P1] Segnalibri personali
+- [x] [P1] Segnalibri personali (locali per PDF, rinominabili e disponibili offline al riavvio. Compito 16 di Opus, riverificato su WebKit)
 - [x] [P0] Cronologia navigazione avanti/indietro per scheda (Windows e web)
 - [x] [P0] Dark mode anche sulle pagine (Windows e web)
 - [x] [P0] Schermo intero senza toolbar (Windows e web)
-- [ ] [P1] Ritaglio automatico dei margini bianchi
-- [ ] [P1] Text reflow per smartphone
-- [ ] [P1] Split view orizzontale e verticale
-- [ ] [P1] Schede trascinabili tra finestre
+- [x] [P1] Ritaglio automatico dei margini bianchi (Strumenti del visualizzatore → Ritaglia margini bianchi. Solo lettura, per scheda, anche offline. Verificato su Windows x64, Edge, Chrome, Firefox e WebKit)
+- [x] [P1] Text reflow per smartphone (Strumenti → Lettura testo → Testo fluido. Colonna singola, dimensione del carattere memorizzata e ritorno alle righe originali. Richiede testo estraibile. Verificato offline su Windows x64 e con touch simulato su Edge, Chrome, Firefox e WebKit)
+- [x] [P1] Split view orizzontale e verticale (Strumenti → Vista divisa. Due schede, altro file o copia indipendente. Separatore regolabile con mouse, tocco e tastiera. Windows x64, Edge, Chrome, Firefox e WebKit)
+- [x] [P1] Schede trascinabili tra finestre (Strumenti → Nuova finestra oppure Sposta scheda in nuova finestra. Trasferimento offline nello stesso profilo con bozza, pagina e zoom. Windows x64, Edge, Chrome, Firefox e WebKit. Rilascio tra finestre simulato nei test)
 - [ ] [P1] Ricaricamento automatico file modificato esternamente
 
 ## Ricerca e selezione
 - [x] [P0] Ricerca incrementale (risultati aggiornati durante la digitazione su Windows e web offline)
 - [x] [P0] Conteggio risultati e anteprime selezionabili nel documento attivo (Windows e web)
 - [x] [P0] Evidenziazione di tutte le corrispondenze (attiva all’apertura della ricerca e disattivabile per scheda, Windows e web offline)
-- [ ] [P1] Indicatori sulla scrollbar
+- [x] [P1] Indicatori sulla scrollbar (risultati raggruppati e selezionabili dalla traccia di ricerca. Compito 17 verificato su Windows x64, Edge, Chrome, Firefox e WebKit)
 - [ ] [P1] Ricerca in tutti i PDF aperti
 - [ ] [P1] Ricerca in una cartella
 - [ ] [P1] Parole intere, maiuscole e regex

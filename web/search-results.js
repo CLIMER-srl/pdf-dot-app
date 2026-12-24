@@ -1,4 +1,5 @@
 import { t } from './language.js';
+import { attachSearchMarkers } from './search-markers.js';
 // Match offsets from PDF.js refer to the unnormalised text-layer strings,
 // concatenated without the synthetic line breaks used during search.
 export function attachSearchResults(view, app) {
@@ -142,7 +143,9 @@ export function attachSearchResults(view, app) {
   app.eventBus.on('updatefindmatchescount',schedule);
   app.eventBus.on('updatefindcontrolstate',onState);
   app.eventBus.on('findbarclose',reset);
+  const stopMarkers = attachSearchMarkers(view, app);
   return () => {
+    stopMarkers();
     visibility.disconnect();
     reset();
     app.eventBus.off('find',onFind);

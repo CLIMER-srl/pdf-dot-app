@@ -41,7 +41,7 @@ if (!app.requestSingleInstanceLock()) app.quit();
 else accept(process.argv.slice(1), process.cwd());
 app.on('second-instance', (_, argv, cwd) => {
   accept(argv.slice(1), cwd);
-  const win = BrowserWindow.getAllWindows()[0];
+  const win = (receiver && BrowserWindow.fromWebContents(receiver)) || BrowserWindow.getAllWindows()[0];
   if (win?.isMinimized()) win.restore();
   if (win?.isVisible()) win.focus();
 });
@@ -73,24 +73,18 @@ app.whenReady().then(async () => {
   });
   session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_details,done) => done({cancel:true}));
   const backgroundTest = process.env.PDF_TEST_BACKGROUND === '1' && app.commandLine.hasSwitch('remote-debugging-port');
-  const win = new BrowserWindow({
-    width:1250,height:850,show:!backgroundTest,autoHideMenuBar:true,
-    webPreferences:{
-      preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
-      backgroundThrottling:!backgroundTest,offscreen:backgroundTest
-    }
-  });
+  const windows = new Map(), ready = new Set(), launches = new Map();
+  const trusted = event => windows.has(event.sender) && event.senderFrame === event.sender.mainFrame &&
+    event.senderFrame.url === 'reader://local/';
   session.defaultSession.setPermissionRequestHandler((contents,permission,callback,details) => {
     // Only the reader shell may expand the native window, never a PDF frame.
     if (permission === 'fullscreen') {
-      return callback(contents === win.webContents && details.isMainFrame &&
+      return callback(windows.has(contents) && details.isMainFrame &&
         details.requestingUrl === 'reader://local/');
     }
     callback(permission === 'clipboard-sanitized-write' && details.requestingUrl.startsWith('reader://local/'));
   });
-  // PDF.js cancels beforeunload for unsaved edits. Electron needs a native
-  // confirmation to let the user leave a modified document.
-  win.webContents.on('will-prevent-unload', event => {
+  function confirmClose(win,event) {
     const english = app.getLocale().startsWith('en');
     const choice = dialog.showMessageBoxSync(win, {
       type:'warning', title:'PDF Reader', defaultId:0, cancelId:0,
@@ -99,26 +93,62 @@ app.whenReady().then(async () => {
       detail:english ? 'Save a copy to keep your changes in a PDF.' : 'Salva una copia per conservare le modifiche in un PDF.'
     });
     if (choice === 1) event.preventDefault();
-  });
-  const trusted = event => event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame && event.senderFrame.url === 'reader://local/';
+  }
+  async function createWindow(launch) {
+    const win = new BrowserWindow({
+      width:1250,height:850,show:!backgroundTest,autoHideMenuBar:true,
+      webPreferences:{
+        preload:path.join(__dirname,'preload.cjs'),sandbox:true,contextIsolation:true,nodeIntegration:false,
+        backgroundThrottling:!backgroundTest,offscreen:backgroundTest
+      }
+    });
+    const contents = win.webContents;
+    windows.set(contents,win);
+    if (launch) launches.set(contents,launch);
+    const unavailable = () => {
+      ready.delete(contents);
+      if (receiver === contents) receiver = [...ready].at(-1);
+    };
+    win.on('focus',() => { if (ready.has(contents)) receiver = contents; });
+    win.on('closed',() => {
+      unavailable();
+      launches.delete(contents);
+      windows.delete(contents);
+    });
+    contents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) unavailable(); });
+    contents.on('render-process-gone',unavailable);
+    contents.on('will-prevent-unload',event => confirmClose(win,event));
+    contents.setWindowOpenHandler(() => ({action:'deny'}));
+    contents.on('will-navigate',(event,url) => {if (!url.startsWith('reader://local/')) event.preventDefault();});
+    await win.loadURL('reader://local/');
+  }
   ipcMain.on('reader:ready', event => {
     if (!trusted(event)) return;
-    receiver = win.webContents;
+    ready.add(event.sender);
+    if (!receiver || windows.get(event.sender).isFocused()) receiver = event.sender;
     deliver();
   });
-  win.webContents.on('did-start-navigation', (_event, _url, _inPlace, mainFrame) => { if (mainFrame) receiver = null; });
-  ipcMain.handle('reader:save', (event,name,bytes,reveal) => trusted(event) && saveCopy(win,name,bytes,reveal));
+  ipcMain.handle('reader:window', async (event,token) => {
+    if (!trusted(event) || typeof token !== 'string' || (token && !/^[a-f0-9-]{36}$/.test(token))) return false;
+    await createWindow({token});
+    return true;
+  });
+  ipcMain.handle('reader:launch',event => {
+    if (!trusted(event)) return null;
+    const launch = launches.get(event.sender);
+    launches.delete(event.sender);
+    return launch || null;
+  });
+  ipcMain.handle('reader:save', (event,name,bytes,reveal) => trusted(event) && saveCopy(windows.get(event.sender),name,bytes,reveal));
   ipcMain.handle('reader:version', event => trusted(event) && app.getVersion());
   ipcMain.handle('reader:verify', async event => {
     if (!trusted(event)) return;
-    const result = await dialog.showOpenDialog(win,{properties:['openFile'],
+    const result = await dialog.showOpenDialog(windows.get(event.sender),{properties:['openFile'],
       filters:[{name:'PDF Reader',extensions:['exe','zip','dmg','deb','rpm','AppImage']}]});
     if (result.canceled) return null;
     return require('./updates.cjs').inspectPackage(result.filePaths[0],app.getVersion());
   });
   ipcMain.handle('reader:updates', event => trusted(event) && shell.openExternal('https://github.com/CLIMER-srl/pdf-dot/releases'));
-  win.webContents.setWindowOpenHandler(() => ({action:'deny'}));
-  win.webContents.on('will-navigate',(event,url) => {if (!url.startsWith('reader://local/')) event.preventDefault();});
-  await win.loadURL('reader://local/');
+  await createWindow();
 });
 app.on('window-all-closed',() => app.quit());
