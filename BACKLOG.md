@@ -1,137 +1,141 @@
-# PDF. — Master Backlog
+# Reader feature checklist
 
-## Viewer e navigazione
-- [x] [P0] Apertura immediata (Windows e web, prima pagina visualizzabile durante il salvataggio della sessione)
-- [x] [P0] Schede multiple (Windows e web, navigazione da tastiera e passaggio alla scheda vicina alla chiusura)
-- [x] [P0] Ripristino sessione con caricamento differito (bozza attiva, schede su richiesta e riapertura verificate in Windows x64, Edge, Chrome, Firefox e WebKit. Il blocco intermittente riguarda la chiusura del processo di rete WebKit)
-- [x] [P0] Memoria di pagina, zoom e posizione per PDF (Windows e web, anche dopo la riapertura di un file rinominato)
-- [x] [P0] Zoom centrato sul cursore (Windows e web, anche in vista doppia)
-- [x] [P0] Scorrimento nativo e pinch-to-zoom (Windows e web, zoom ancorato al punto fra le dita)
-- [x] [P0] Adatta alla pagina, adatta alla larghezza e dimensioni reali (Windows e web, anche in finestra stretta e con pagine affiancate di formati diversi)
-- [x] [P0] Vista singola, continua e doppia pagina (Windows e web)
-- [x] [P0] Miniature e indice (Windows e web offline, capitoli annidati navigabili da tastiera e posizione indipendente per scheda)
-- [x] [P1] Segnalibri personali (locali per PDF, rinominabili e disponibili offline al riavvio. Compito 16 di Opus, riverificato su WebKit)
-- [x] [P0] Cronologia navigazione avanti/indietro per scheda (Windows e web)
-- [x] [P0] Dark mode anche sulle pagine (Windows e web)
-- [x] [P0] Schermo intero senza toolbar (Windows e web)
-- [x] [P1] Ritaglio automatico dei margini bianchi (Strumenti del visualizzatore → Ritaglia margini bianchi. Solo lettura, per scheda, anche offline. Verificato su Windows x64, Edge, Chrome, Firefox e WebKit)
-- [x] [P1] Text reflow per smartphone (Strumenti → Lettura testo → Testo fluido. Colonna singola, dimensione del carattere memorizzata e ritorno alle righe originali. Richiede testo estraibile. Verificato offline su Windows x64 e con touch simulato su Edge, Chrome, Firefox e WebKit)
-- [x] [P1] Split view orizzontale e verticale (Strumenti → Vista divisa. Due schede, altro file o copia indipendente. Separatore regolabile con mouse, tocco e tastiera. Windows x64, Edge, Chrome, Firefox e WebKit)
-- [x] [P1] Schede trascinabili tra finestre (Strumenti → Nuova finestra oppure Sposta scheda in nuova finestra. Trasferimento offline nello stesso profilo con bozza, pagina e zoom. Windows x64, Edge, Chrome, Firefox e WebKit. Rilascio tra finestre simulato nei test)
-- [ ] [P1] Ricaricamento automatico file modificato esternamente
+A check mark records a prototype result in the environments described here. It does not certify a release. Most reading and editing checks cover Windows and the web reader. Mobile, signing and installation have separate [release checks](docs/REPOSITORY.md#reader-verification).
 
-## Ricerca e selezione
-- [x] [P0] Ricerca incrementale (risultati aggiornati durante la digitazione su Windows e web offline)
-- [x] [P0] Conteggio risultati e anteprime selezionabili nel documento attivo (Windows e web)
-- [x] [P0] Evidenziazione di tutte le corrispondenze (attiva all’apertura della ricerca e disattivabile per scheda, Windows e web offline)
-- [x] [P1] Indicatori sulla scrollbar (risultati raggruppati e selezionabili dalla traccia di ricerca. Compito 17 verificato su Windows x64, Edge, Chrome, Firefox e WebKit)
-- [ ] [P1] Ricerca in tutti i PDF aperti
-- [ ] [P1] Ricerca in una cartella
-- [ ] [P1] Parole intere, maiuscole e regex
-- [x] [P0] Copia testo e immagini (compito 12, verificato da Opus in cinque ambienti dopo aver isolato gli appunti nei test)
-- [x] [P0] Screenshot di un'area ad alta risoluzione (PNG, Windows e web)
-- [ ] [P2] Copia delle tabelle
-- [ ] [P2] Anteprima dei riferimenti interni
+Use [GitHub Issues](https://github.com/CLIMER-srl/pdf-dot/issues) to track open work and dependencies. See the [roadmap](ROADMAP.md) for milestones and the [test guide](docs/REPRODUCE.md) to reproduce results.
 
-## Gestione e modifica pagine
-- [x] [P0] Rotazione temporanea (orientamento di lettura ricordato per PDF, Windows e web, verificato da Opus)
-- [x] [P0] Rotazione permanente e salvataggio (anche per singola pagina, Windows e web, verificato da Opus)
-- [x] [P0] Riordino drag & drop (Windows e web, pulsanti alternativi per touch e tastiera)
-- [x] [P0] Eliminazione e duplicazione (annotazioni indipendenti nelle copie, Windows e web offline)
-- [x] [P0] Estrazione pagine (miniature selezionabili, ordine e rotazione mantenuti, Windows e web offline)
-- [x] [P0] Merge e split (Windows e web, PDF unico o ZIP di PDF divisi per numero di pagine)
-- [ ] [P1] Inserimento di pagine o immagini
-- [ ] [P1] Crop e ridimensionamento
-- [ ] [P1] Compressione con anteprima della qualità
-- [ ] [P1] Creazione PDF da immagini
-- [ ] [P1] Modifica dei segnalibri PDF
-- [ ] [P2] Modifica testo esistente
+## Reader and navigation
+- [x] [P0] Open the first page while the session is being saved.
+- [x] [P0] Use multiple tabs, switch by keyboard and select a neighboring tab on close.
+- [x] [P0] Restore the active draft and load other tabs on demand. A WebKit network process can occasionally hang during shutdown.
+- [x] [P0] Remember page, zoom and scroll position per PDF, including after a rename.
+- [x] [P0] Zoom around the pointer in single and split views.
+- [x] [P0] Scroll natively and pinch to zoom around the midpoint of the gesture.
+- [x] [P0] Fit a page, fit the width or use actual size, including mixed page sizes in narrow spreads.
+- [x] [P0] Switch between single, continuous and two-page layouts.
+- [x] [P0] Navigate thumbnails and nested outlines offline with keyboard support and independent tab positions.
+- [x] [P1] Save and rename local bookmarks per PDF. Bookmarks persist across restarts.
+- [x] [P0] Step backward and forward through each tab’s navigation history.
+- [x] [P0] Apply dark mode to the interface and document pages.
+- [x] [P0] Hide toolbars in full screen.
+- [x] [P1] Crop white margins for reading. Each tab keeps its own view and the PDF stays intact.
+- [x] [P1] Reflow extractable text into a single column. Remember font size and let readers return to the original lines. Touch was simulated in browser tests.
+- [x] [P1] Split horizontally or vertically. Compare tabs, a second file or independent views of one document. Resize by mouse, touch or keyboard.
+- [x] [P1] Move tabs between windows in the same profile with draft, page and zoom intact. Tests simulated the drop between windows.
+- [ ] [P1] Reload externally modified files.
 
-## Annotazioni
-- [x] [P0] Evidenziatore multicolore (Windows e web, verificato da Opus)
-- [x] [P0] Sottolineatura e testo barrato (Windows e web, verificato da Opus)
-- [x] [P0] Evidenziatore rettangolare libero (Windows e web, verificato da Opus)
-- [x] [P0] Note e commenti (sul testo o in un punto della pagina, modifica e riapertura su Windows e web)
-- [x] [P0] Testo libero con ridimensionamento automatico (Windows e web, verificato da Opus)
-- [x] [P0] Penna e disegno libero (Windows e web, anche dopo il recupero della bozza)
-- [ ] [P1] Gomma per singolo tratto
-- [x] [P0] Frecce, cerchi, rettangoli, poligoni (Windows e web, verificato da Opus)
-- [ ] [P1] Timbri standard e personalizzati
-- [x] [P0] Memorizzazione stile e colore (penna, evidenziatore e testo libero su Windows e web)
-- [ ] [P1] Pannello e ricerca delle annotazioni
-- [x] [P0] Undo e redo delle annotazioni (Windows e web, verificato da Opus)
-- [ ] [P1] Supporto penna, pressione e palm rejection
-- [ ] [P1] Esportazione riepilogo annotazioni
+## Search and selection
+- [x] [P0] Update search results as the reader types.
+- [x] [P0] Count matches and show selectable previews in the active document.
+- [x] [P0] Highlight all matches by default and toggle highlighting per tab.
+- [x] [P1] Group matches on the scroll track and jump to a selected result.
+- [ ] [P1] Search all open PDFs.
+- [ ] [P1] Search a folder.
+- [ ] [P1] Match whole words, case and regular expressions.
+- [x] [P0] Copy text and images. Tests isolate the clipboard across five environments.
+- [x] [P0] Capture a selected area as a high-resolution PNG.
+- [ ] [P2] Copy tables.
+- [ ] [P2] Preview internal references.
 
-## Compilazione, firma e OCR
-- [x] [P0] Moduli AcroForm (compilazione, salvataggio e rilettura su Windows e web)
-- [x] [P0] Checkbox, radio button e dropdown (anche nel PDF salvato)
-- [x] [P0] Profili personali e aziendali (archivio locale protetto da password)
-- [x] [P0] Compilazione intelligente locale (riconoscimento dal nome del campo, conferma manuale e rispetto dei campi già compilati)
-- [ ] [P1] Indicatore dei campi obbligatori mancanti
-- [x] [P0] Firma grafica salvabile (riuso in un secondo documento)
-- [x] [P0] Firma disegnata su touchscreen (tocco simulato in Edge e Windows x64, da provare anche su dispositivo fisico)
-- [x] [P0] Inserimento firma da immagine (verificato con PNG e riapertura del PDF)
-- [x] [P0] Flatten moduli e annotazioni (copia rasterizzata con campi e annotazioni stampabili, testo non selezionabile)
-- [ ] [P1] OCR multilingua offline
-- [ ] [P1] Creazione PDF ricercabile
-- [ ] [P1] Rilevamento campi non compilabili
-- [ ] [P2] Scansione con fotocamera e correzione prospettiva
-- [ ] [P1] Firma digitale PAdES
-- [ ] [P1] Certificati P12/PFX
-- [ ] [P1] Verifica firme digitali
-- [ ] [P2] Smart card e token PKCS#11
-- [ ] [P2] Marche temporali
-- [ ] [P2] Compatibilità XFA
+## Page organization
+- [x] [P0] Remember view rotation per PDF.
+- [x] [P0] Save permanent rotation for one or more pages.
+- [x] [P0] Reorder by dragging or using keyboard and touch controls.
+- [x] [P0] Delete and duplicate pages with independent annotations on copies.
+- [x] [P0] Extract pages from thumbnail selections while preserving order and rotation.
+- [x] [P0] Merge into a single PDF or split by page count into a ZIP archive.
+- [ ] [P1] Insert pages or images.
+- [ ] [P1] Crop and resize pages.
+- [ ] [P1] Preview image quality before compression.
+- [ ] [P1] Create PDFs from images.
+- [ ] [P1] Edit the embedded outline.
+- [ ] [P2] Edit existing text.
 
-## Engineering e PDF 3D
-- [ ] [P1] Visualizzazione PRC
-- [ ] [P1] Visualizzazione U3D
-- [ ] [P1] Rotazione, zoom e pan 3D
-- [ ] [P1] Albero degli assiemi
-- [ ] [P1] Isolamento e trasparenza componenti
-- [ ] [P1] Viste standard e ortografiche
-- [ ] [P2] Piani di sezione
-- [ ] [P2] Misurazioni 3D
-- [ ] [P2] Esportazione STL, OBJ e glTF
-- [ ] [P1] Misurazioni 2D di distanze, angoli e aree
-- [ ] [P1] Calibrazione scala per pagina
-- [ ] [P2] Snap a geometrie vettoriali
-- [ ] [P1] Confronto testuale revisioni
-- [ ] [P1] Confronto visivo e overlay
-- [ ] [P1] Gestione layer PDF (OCG)
+## Annotations
+- [x] [P0] Highlight text in multiple colors.
+- [x] [P0] Underline and strike through text.
+- [x] [P0] Highlight a rectangular area.
+- [x] [P0] Create, edit and reopen notes on text or at a page position.
+- [x] [P0] Resize free-text boxes automatically.
+- [x] [P0] Draw freehand and restore strokes from a draft.
+- [ ] [P1] Erase individual strokes.
+- [x] [P0] Draw arrows, circles, rectangles and polygons.
+- [ ] [P1] Apply standard and custom stamps.
+- [x] [P0] Remember styles and colors for ink, highlights and free text.
+- [ ] [P1] Browse and search annotations in a panel.
+- [x] [P0] Undo and redo annotations.
+- [ ] [P1] Support stylus pressure and palm rejection.
+- [ ] [P1] Export an annotation summary.
 
-## Stampa e integrazione OS
-- [x] [P0] Stampa con anteprima (Windows e web, uscita verificata in PDF)
-- [x] [P0] Dimensioni reali e adattamento pagina
-- [x] [P0] Scelta stampa annotazioni
-- [x] [P0] Pagine pari/dispari e intervalli
-- [ ] [P1] Stampa poster e multipagina
-- [ ] [P1] Anteprima PDF in Explorer e Outlook
-- [ ] [P1] Miniature nel file manager
-- [x] [P0] Integrazione con File su iOS (selezione multipla, esportazione di una pagina, annullamento e integrità degli originali verificati sui simulatori di iPhone e iPad. Pannelli UIKit reali, scelte simulate tramite il delegato. [Prove XCTest](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167866759/job/158029801460))
-- [x] [P0] Apertura e condivisione da altre app (provate su Android 16 offline. Apertura Windows da riga di comando e copia selezionata in Esplora file. Sul web dipende dalle API di sistema. Verifica iOS separata)
-- [ ] [P1] Scorciatoie da tastiera personalizzabili
-- [ ] [P1] Command palette
-- [x] [P0] Interfaccia multilingua (italiano e inglese offline, compreso il selettore immagini. La toolbar PDF.js cambia nei PDF aperti successivamente)
-- [x] [P0] Accessibilità e screen reader (lettura e selezione da tastiera, albero di accessibilità e annunci tra due pagine verificati con Orca su Linux, uscita audio simulata)
+## Forms, signatures and OCR
+- [x] [P0] Fill, save and reopen AcroForms.
+- [x] [P0] Preserve checkbox, radio button and dropdown values on save.
+- [x] [P0] Store personal and company profiles in a local password-protected vault.
+- [x] [P0] Suggest values locally from field names, ask for confirmation and respect existing entries.
+- [ ] [P1] Indicate missing required fields.
+- [x] [P0] Reuse a saved graphic signature in another document.
+- [x] [P0] Draw a signature by touch. Tests simulated touch on Edge and Windows x64. Physical hardware remains to be checked.
+- [x] [P0] Import a signature image. Tests reopened a PDF signed with a PNG.
+- [x] [P0] Flatten printable fields and annotations into a raster copy. Text in that copy cannot be selected.
+- [ ] [P1] Run multilingual OCR offline.
+- [ ] [P1] Produce searchable PDFs.
+- [ ] [P1] Detect fields in static forms.
+- [ ] [P2] Scan with a camera and correct perspective.
+- [ ] [P1] Create PAdES signatures.
+- [ ] [P1] Load P12 and PFX certificates.
+- [ ] [P1] Verify digital signatures.
+- [ ] [P2] Use smart cards and PKCS#11 tokens.
+- [ ] [P2] Add trusted timestamps.
+- [ ] [P2] Support XFA forms.
 
-## Sicurezza e distribuzione
-- [x] [P0] Funzionamento offline (Windows x64 e quattro browser dopo la preparazione della cache)
-- [x] [P0] Zero telemetria, pubblicità e account (verificata l'assenza di richieste esterne durante la lettura)
-- [x] [P0] PDF protetti da password (apertura e riapertura di un PDF AES-256, password richiesta a ogni sessione)
-- [x] [P0] Salvataggio atomico e sicuro (Salva una copia conserva l’originale se la sostituzione fallisce su Windows o la scrittura viene interrotta su Edge e Chrome. Firefox e WebKit scaricano una copia separata)
-- [x] [P0] Salvataggio incrementale (moduli e annotazioni su Windows e web, verificata la conservazione dei byte originali)
-- [x] [P0] Recupero modifiche dopo crash (ultima bozza salvata di moduli, evidenziazioni, commenti, penna, testo, firme e forme. Recupero di ordine, rotazioni e selezioni dalla finestra di organizzazione interrotta. I PDF da unire vanno riselezionati)
-- [x] [P0] Profili e firme protetti (archivio locale cifrato, verifica di blocco e password errata. Le copie applicate ai PDF e le bozze restano fuori dall’archivio)
-- [x] [P0] JavaScript PDF disabilitato di default (verificato anche il blocco della stampa automatica all’apertura)
-- [ ] [P1] Redaction irreversibile
-- [ ] [P1] Rimozione metadati
-- [x] [P0] Installer e portable Windows (generati per x64, x86 e ARM64. Integrità degli installer verificata senza eseguire l’installazione. Avvio portable e apertura di un PDF verificati su x64 e x86)
-- [x] [P0] Windows x64, x86 e ARM64 (installatori e ZIP generati. Apertura PDF nella versione portatile su Windows x64, x86 in WOW64 e ARM64 nativo. [Prove desktop](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561))
-- [x] [P0] macOS Intel e Apple Silicon (DMG universale generato e apertura PDF verificata su [Apple Silicon](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561/job/158029810432) e [Intel](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561/job/158031987222))
-- [x] [P0] Linux x64 e ARM64 (AppImage, DEB e RPM generati. Apertura PDF dalle AppImage estratte su Ubuntu x64 e ARM64 nativi. [Prove desktop](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561))
-- [x] [P0] Android e iOS/iPadOS (apertura e condivisione offline su [emulatore Android 16](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51169562688/job/158035593109). AAB non firmato validato in locale. [Dieci prove XCTest](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167866759/job/158029801460) superate su simulatori iPhone SE e iPad mini)
-- [x] [P0] Aggiornamenti opzionali (manuali. Compatibilità e SHA-256 verificati localmente, prova di sostituzione di una versione simulata su Windows portable senza perdita della bozza)
-- [x] [P0] GitHub Actions e release automatiche ([workflow desktop](https://github.com/CLIMER-srl/pdf-dot/actions/runs/51167858561) superato, inclusa la verifica dei 13 pacchetti reali e dei checksum. Pubblicazione automatica configurata solo su tag di versione, non eseguita nella prova)
-- [ ] [P1] Interfaccia a riga di comando
+## Engineering and 3D PDFs
+- [ ] [P1] Display PRC models in the reader.
+- [ ] [P1] Display U3D models in the reader.
+- [ ] [P1] Orbit, zoom and pan in 3D.
+- [ ] [P1] Browse an assembly tree.
+- [ ] [P1] Isolate components and adjust transparency.
+- [ ] [P1] Select standard and orthographic views.
+- [ ] [P2] Create section planes.
+- [ ] [P2] Measure in 3D.
+- [ ] [P2] Export STL, OBJ and glTF.
+- [ ] [P1] Measure distances, angles and areas in 2D.
+- [ ] [P1] Calibrate scale per page.
+- [ ] [P2] Snap to vector geometry.
+- [ ] [P1] Compare text across revisions.
+- [ ] [P1] Compare revisions visually with overlays.
+- [ ] [P1] Toggle optional content groups (PDF layers).
+
+## Printing and OS integration
+- [x] [P0] Preview and print. Tests used PDF output.
+- [x] [P0] Print at actual size or fit to the page.
+- [x] [P0] Choose whether to print annotations.
+- [x] [P0] Select odd and even pages or ranges.
+- [ ] [P1] Print posters and multiple pages per sheet.
+- [ ] [P1] Preview PDFs in Explorer and Outlook.
+- [ ] [P1] Show thumbnails in file managers.
+- [x] [P0] Use Files on iOS. Simulator tests covered multiple selection, single-page export, cancellation and original-file integrity. UIKit panels received simulated selections through delegates.
+- [x] [P0] Open and share files across apps offline on Android 16. Windows supports command-line opening and revealing a selected copy in Explorer. Web support depends on browser APIs.
+- [ ] [P1] Customize keyboard shortcuts.
+- [ ] [P1] Open a command palette.
+- [x] [P0] Switch between English and Italian offline, including the image picker. The PDF.js toolbar picks up the language on the next document.
+- [x] [P0] Read and select by keyboard. Linux tests checked the accessibility tree and page announcements with Orca and simulated audio output.
+
+## Security and distribution
+- [x] [P0] Read offline after initial cache setup on Windows x64 and four browsers.
+- [x] [P0] Read without accounts, ads or telemetry. Tests observed no external requests during reading.
+- [x] [P0] Open an AES-256 password-protected PDF and request the password again in each session.
+- [x] [P0] Save a copy safely. The original survived a failed replacement on Windows and interrupted writes in Edge and Chrome. Firefox and WebKit download separate copies.
+- [x] [P0] Save forms and annotations incrementally while preserving the original bytes.
+- [x] [P0] Recover drafts for forms, highlights, comments, ink, text, signatures and shapes. Restore page order, rotations and selections after interruption. Merge inputs must be selected again.
+- [x] [P0] Protect profiles and signatures in an encrypted local vault. Tests covered locking and wrong passwords. Applied copies and drafts remain outside the vault.
+- [x] [P0] Disable PDF JavaScript by default and block automatic printing on open.
+- [ ] [P1] Redact content irreversibly.
+- [ ] [P1] Remove metadata.
+- [x] [P0] Build Windows installers and portable ZIPs for x64, x86 and ARM64. Installer integrity was checked without installation.
+- [x] [P0] Open a PDF in the portable reader on Windows x64, x86 under WOW64 and native ARM64.
+- [x] [P0] Build a universal macOS DMG and open a PDF on Intel and Apple silicon.
+- [x] [P0] Build AppImage, DEB and RPM packages. Open a PDF from extracted AppImages on native Ubuntu x64 and ARM64.
+- [x] [P0] Open and share offline on an Android 16 emulator. Validate an unsigned AAB locally. Run ten XCTest cases on iPhone SE and iPad mini simulators.
+- [x] [P0] Check manual updates locally for compatibility and SHA-256 integrity. A simulated replacement of the portable Windows build preserved the draft.
+- [x] [P0] Verify 13 desktop packages and checksums in GitHub Actions. Publication is configured for version tags and was skipped in the test run.
+- [ ] [P1] Provide a command-line interface.

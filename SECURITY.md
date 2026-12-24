@@ -1,6 +1,12 @@
 # Security and document integrity
 
-This feasibility workspace processes controlled test fixtures. It has no production support policy or public vulnerability mailbox yet. Before publishing, enable private vulnerability reporting for the confirmed repository and designate maintainers. During local review, communicate privately with the project owner. Exclude customer PDFs, signing keys and identity data from public issues.
+## Reporting a vulnerability
+
+PDF. is in pre-alpha. Use trusted test files and keep a separate copy of the original. No production release is supported yet.
+
+Use the private "Report a vulnerability" option under Security if available. Otherwise, contact a maintainer privately before sharing details. Keep customer documents, credentials, signing keys and personal information out of public issues. Include the affected commit, operating system and steps to reproduce with a synthetic document.
+
+## Security requirements
 
 The reader must operate offline with zero telemetry, accounts, advertisements or background services. Disable document JavaScript, launch actions, external references and automatic attachment execution. Allocate budgets for expanded streams, pages, pixels, meshes and nested objects. The prototype file-size and raster checks do not constrain every third-party decoder allocation. Isolate input processing and enforce time/memory limits before accepting arbitrary files.
 
