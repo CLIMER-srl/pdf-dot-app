@@ -1,6 +1,6 @@
 # Repository setup
 
-CLIMER maintains **PDF.** at [CLIMER-srl/pdf-dot](https://github.com/CLIMER-srl/pdf-dot). Store listing names require separate validation before release.
+CLIMER maintains **PDF.** at [CLIMER-srl/pdf-dot-app](https://github.com/CLIMER-srl/pdf-dot-app). Store listing names require separate validation before release.
 
 ## License and repository checks
 
@@ -10,7 +10,7 @@ For each distributed build, link to the matching MPL-covered source from the rel
 
 ## Backlog and releases
 
-The [GitHub issue tracker](https://github.com/CLIMER-srl/pdf-dot/issues) tracks current work. [The original import](ISSUES.md) defines PDF-01 through PDF-26. Follow-up issues live on GitHub. Issue dependencies link to their corresponding GitHub issues. Priorities use labels and M0–M3 use GitHub milestones. Run `python tools/issues.py` to validate the local issue definitions. The importer skips existing issue IDs, including closed issues.
+The [GitHub issue tracker](https://github.com/CLIMER-srl/pdf-dot-app/issues) tracks current work. [The original import](ISSUES.md) defines PDF-01 through PDF-26. Follow-up issues live on GitHub. Issue dependencies link to their corresponding GitHub issues. Priorities use labels and M0–M3 use GitHub milestones. Run `python tools/issues.py` to validate the local issue definitions. The importer skips existing issue IDs, including closed issues.
 
 The [probe workflow](../.github/workflows/probes.yml) can be started from the Actions tab.
 

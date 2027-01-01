@@ -279,7 +279,7 @@ async function run(page, engine, desktop) {
     assert.deepEqual(await app.evaluate(() => globalThis.requestedLinks),[]);
     await page.locator('#githubReleases').click();
     await page.locator('#closeUpdate').click();
-    assert.deepEqual(await app.evaluate(() => globalThis.requestedLinks),['https://github.com/CLIMER-srl/pdf-dot/releases']);
+    assert.deepEqual(await app.evaluate(() => globalThis.requestedLinks),['https://github.com/CLIMER-srl/pdf-dot-app/releases']);
     await twice.locator('input[name=Nome]').fill('Modifica finale');
     await twice.locator('input[name=Nome]').press('Tab');
     const prompt = app.waitForEvent('console',{predicate:msg=>msg.text().includes('test:keep-editing'),timeout:6000});

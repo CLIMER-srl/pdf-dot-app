@@ -57,7 +57,7 @@ function stage(dir) {
   fs.writeFileSync(path.join(projectDir, 'package.json'), JSON.stringify({
     name, version, main, productName:'PDF Reader', description:'Lettore PDF offline',
     desktopName:name + '.desktop',
-    author:'CLIMER-srl', homepage:'https://github.com/CLIMER-srl/pdf-dot',
+    author:'CLIMER-srl', homepage:'https://github.com/CLIMER-srl/pdf-dot-app',
   }));
   return projectDir;
 }

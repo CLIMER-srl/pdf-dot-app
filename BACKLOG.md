@@ -2,7 +2,7 @@
 
 A check mark records a prototype result in the environments described here. It does not certify a release. Most reading and editing checks cover Windows and the web reader. Mobile, signing and installation have separate [release checks](docs/REPOSITORY.md#reader-verification).
 
-Use [GitHub Issues](https://github.com/CLIMER-srl/pdf-dot/issues) to track open work and dependencies. See the [roadmap](ROADMAP.md) for milestones and the [test guide](docs/REPRODUCE.md) to reproduce results.
+Use [GitHub Issues](https://github.com/CLIMER-srl/pdf-dot-app/issues) to track open work and dependencies. See the [roadmap](ROADMAP.md) for milestones and the [test guide](docs/REPRODUCE.md) to reproduce results.
 
 ## Reader and navigation
 - [x] [P0] Open the first page while the session is being saved.

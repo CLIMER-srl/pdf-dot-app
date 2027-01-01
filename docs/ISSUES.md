@@ -1,6 +1,6 @@
 # Initial GitHub issue backlog
 
-Use [GitHub Issues](https://github.com/CLIMER-srl/pdf-dot/issues) for current priorities, status and follow-up release checks. This file preserves the original issue definitions for the importer. The PDF identifiers are stable local keys. M0–M3 refer to the [roadmap](../ROADMAP.md).
+Use [GitHub Issues](https://github.com/CLIMER-srl/pdf-dot-app/issues) for current priorities, status and follow-up release checks. This file preserves the original issue definitions for the importer. The PDF identifiers are stable local keys. M0–M3 refer to the [roadmap](../ROADMAP.md).
 
 ## PDF-01 · Prepare repository and confirm release identity
 

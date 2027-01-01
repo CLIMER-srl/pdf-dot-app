@@ -148,7 +148,7 @@ app.whenReady().then(async () => {
     if (result.canceled) return null;
     return require('./updates.cjs').inspectPackage(result.filePaths[0],app.getVersion());
   });
-  ipcMain.handle('reader:updates', event => trusted(event) && shell.openExternal('https://github.com/CLIMER-srl/pdf-dot/releases'));
+  ipcMain.handle('reader:updates', event => trusted(event) && shell.openExternal('https://github.com/CLIMER-srl/pdf-dot-app/releases'));
   await createWindow();
 });
 app.on('window-all-closed',() => app.quit());

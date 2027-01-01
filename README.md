@@ -24,7 +24,7 @@ npm run desktop
 
 For the browser version, run `npm start` after building and open [127.0.0.1:4173](http://127.0.0.1:4173). For tests, run `npm test`. The [test guide](docs/REPRODUCE.md#interface-prototype) covers browser requirements.
 
-Explore the [feature checklist](BACKLOG.md) or see [which checks ran on GitHub](https://github.com/CLIMER-srl/pdf-dot/actions).
+Explore the [feature checklist](BACKLOG.md) or see [which checks ran on GitHub](https://github.com/CLIMER-srl/pdf-dot-app/actions).
 
 ## Platform checks
 
@@ -60,7 +60,7 @@ The next milestone is a reading window connected to Rust. Open a local PDF, pres
 
 ## Contributing
 
-[Contribution guide](CONTRIBUTING.md) · [Security](SECURITY.md) · [GitHub issues](https://github.com/CLIMER-srl/pdf-dot/issues) · [Release checks](docs/REPOSITORY.md)
+[Contribution guide](CONTRIBUTING.md) · [Security](SECURITY.md) · [GitHub issues](https://github.com/CLIMER-srl/pdf-dot-app/issues) · [Release checks](docs/REPOSITORY.md)
 
 ## License
 

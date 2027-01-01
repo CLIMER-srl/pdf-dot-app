@@ -15,4 +15,4 @@ Run [PDF-02 through PDF-04](docs/ISSUES.md#pdf-02--define-offline-security-and-d
 | M2 · Optional local tools | Profile-based fill, OCR, certificate signatures, revision compare, split view and bounded model preview. Prove these services stay unloaded during ordinary reading. |
 | M3 · Engineering and reach | Calibrated measurements, richer CAD interaction, assembly fidelity and an explicit legacy support decision. |
 
-See [GitHub Issues](https://github.com/CLIMER-srl/pdf-dot/issues) for dependencies, acceptance criteria and tests. The [feature checklist](BACKLOG.md) records prototype coverage. Track progress in [GitHub milestones](https://github.com/CLIMER-srl/pdf-dot/milestones). Correct document semantics, security servicing and accessibility gate performance work.
+See [GitHub Issues](https://github.com/CLIMER-srl/pdf-dot-app/issues) for dependencies, acceptance criteria and tests. The [feature checklist](BACKLOG.md) records prototype coverage. Track progress in [GitHub milestones](https://github.com/CLIMER-srl/pdf-dot-app/milestones). Correct document semantics, security servicing and accessibility gate performance work.
