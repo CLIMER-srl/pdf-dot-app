@@ -4,15 +4,21 @@
 
 Created by bigt92 · Maintained by CLIMER
 
-**PDF.** is a free, open-source PDF reader and editor for desktop and mobile. The goal is to work entirely offline, without accounts, ads or telemetry.
+**PDF.** is a free, open-source, privacy-first PDF reader and editor for desktop and mobile.
 
-**Pre-alpha.** Use trusted test documents and keep the originals. Start with the [sample PDF](fixtures/control.pdf). See [Security](SECURITY.md) for document handling and reporting guidance.
+Offline by design. No accounts. No ads. No telemetry.
+
+## Current development status
+
+**PDF. is in pre-alpha.** The desktop prototype uses Electron, JavaScript, PDF.js and pdf-lib. It serves as the functional baseline for the planned integration of a shared Rust core. The [Rust experiments](#rust-experiments) currently run separately from the reader.
+
+Use trusted test documents and keep the originals. Start with the [sample PDF](fixtures/control.pdf). See [Security](SECURITY.md) for document handling and reporting guidance.
 
 ![The reader showing a sample walking guide in page-fit mode with the navigation and annotation tools visible](docs/assets/reader.png)
 
 ## Try the reader
 
-Open PDFs in tabs, restore a session, search across pages, add annotations and rearrange pages. The prototype uses JavaScript, PDF.js and pdf-lib, with Electron on desktop. The [Rust experiments](#rust-experiments) run separately.
+Open PDFs in tabs, restore a session, search across pages, add annotations and rearrange pages.
 
 From the repository root, use Node.js 24 and npm. The first install downloads dependencies.
 
@@ -24,9 +30,11 @@ npm run desktop
 
 For the browser version, run `npm start` after building and open [127.0.0.1:4173](http://127.0.0.1:4173). For tests, run `npm test`. The [test guide](docs/REPRODUCE.md#interface-prototype) covers browser requirements.
 
-Explore the [feature checklist](BACKLOG.md) or see [which checks ran on GitHub](https://github.com/CLIMER-srl/pdf-dot-app/actions).
+Explore the [feature checklist](BACKLOG.md) or browse the [verification workflows](.github/workflows).
 
 ## Platform checks
+
+These results come from CI runs before the repository migration. This repository includes the workflows needed to repeat them.
 
 | Platform | Verified in CI | Remaining checks |
 | --- | --- | --- |
