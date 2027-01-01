@@ -44,6 +44,7 @@ jobs:
         with:
           name: desktop-${{ matrix.target }}
           path: outputs/desktop/${{ matrix.target }}/*
+          retention-days: 1
           if-no-files-found: error
           compression-level: 0
 
@@ -97,6 +98,7 @@ jobs:
         with:
           name: verified-checksums
           path: assets/SHA256SUMS
+          retention-days: 1
           if-no-files-found: error
 
   publish:

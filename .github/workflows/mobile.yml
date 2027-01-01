@@ -78,7 +78,7 @@ jobs:
           name: android-test
           path: release/android/PDF-Reader-debug.apk
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 1
 
   ios:
     if: inputs.platform != 'android'
@@ -109,4 +109,4 @@ jobs:
             ${{ runner.temp }}/iPhone.xcresult
             ${{ runner.temp }}/iPad.xcresult
           if-no-files-found: warn
-          retention-days: 7
+          retention-days: 1
