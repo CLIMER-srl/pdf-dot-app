@@ -4,7 +4,15 @@
 
 PDF. is in pre-alpha. Use trusted test files and keep a separate copy of the original. No production release is supported yet.
 
-Use the private "Report a vulnerability" option under Security if available. Otherwise, contact a maintainer privately before sharing details. Keep customer documents, credentials, signing keys and personal information out of public issues. Include the affected commit, operating system and steps to reproduce with a synthetic document.
+[Report a vulnerability privately through GitHub](https://github.com/CLIMER-srl/pdf-dot-app/security/advisories/new). You can also open **Security → Advisories → Report a vulnerability**. Keep security reports and reproducing files out of public issues and pull requests.
+
+Please include the following details in your private report.
+
+- The affected commit, operating system and reader or browser version.
+- Steps to reproduce the problem using a synthetic document.
+- What you expected, what happened and the potential impact.
+
+Remove personal information, credentials, signing keys and customer data from examples, logs and screenshots before sharing them. If a sensitive document is the only known trigger, describe the issue without attaching the file.
 
 ## Security requirements
 
